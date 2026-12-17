@@ -414,9 +414,9 @@ export class Battle {
       const oldX=q.x,oldY=q.y;
       q.x=blend(q.x,d.x,t);q.y=blend(q.y,d.y,t);
       this.tracks.move(q,oldX,oldY,now);
-      q.body=rotateToward(q.body,d.body,TANKS[q.kind].hullRate,dt*(d.active&&q.kind===2?1.7:1));
+      q.body=rotateToward(q.body,d.body,TANKS[q.kind].hullRate,dt*(d.active?ULTS[q.kind].turn??1:1));
       // Follow the authoritative barrel angle even while firing or changing aim.
-      q.a=turnTurret(q.a,d.a,q.kind,dt*(d.active&&q.kind===0?1.5:1));
+      q.a=turnTurret(q.a,d.a,q.kind,dt*(d.active&&q.kind===0?ULTS[0].turret:1));
       q.kick=Math.max(0,q.kick-dt*5.5);
       q.flash=Math.max(0,q.flash-dt*6);
     }
@@ -460,9 +460,9 @@ export class Battle {
     }
     for(const [x,y,left] of this.state.zones){
       c.save();c.globalAlpha=Math.min(1,left/450);
-      oval(c,x,y,46,46,'#ff4a003d','#ff913b99',1.5);
+      oval(c,x,y,ULTS[4].radius,ULTS[4].radius,'#ff4a003d','#ff913b99',1.5);
       for(let j=0;j<8;j++){
-        const a=j*2.4+x,r=12+j*3,h=9+5*Math.sin(now*.012+j+x);
+        const a=j*2.4+x,r=(12+j*3)*ULTS[4].radius/46,h=9+5*Math.sin(now*.012+j+x);
         const xx=x+Math.cos(a)*r,yy=y+Math.sin(a)*r;
         oval(c,xx,yy-h/2,6,h,'#ff5900bf');
         oval(c,xx,yy,3,h*.55,'#ffdf5d');
@@ -495,6 +495,15 @@ export class Battle {
           c.lineTo(p.x+r*Math.cos(a),p.y+r*Math.sin(a));
         }
         c.closePath();c.fill();c.stroke();
+        if(k===19||k===24||k===25){
+          const r=ULTS[k].radius;
+          oval(c,p.x,p.y,r,r,color+'14',color+'99',2);
+          if(!this.reduced){
+            const t=(now%1000)/1000;
+            const ring=r*(k===25?1-t:t);
+            oval(c,p.x,p.y,ring,ring,'#0000',color+'66',2);
+          }
+        }
         if(k===13){
           c.save();c.translate(p.x,p.y);
           const r=ULTS[k].radius;
@@ -554,7 +563,7 @@ export class Battle {
       oval(c,joy.x,joy.y,48,48,'#1832544d','#ffffffac',2);
       oval(c,joy.x+joy.dx*46,joy.y+joy.dy*46,20,20,'#ffffff90','#fff');
     }
-    $('charge').style.width=clamp(1-(me.reload-age)/(TANKS[me.kind].reload*(m.mode==='chaos'?.5:1)*(me.active&&me.kind===0?.5:1)),0,1)*100+'%';
+    $('charge').style.width=clamp(1-(me.reload-age)/(TANKS[me.kind].reload*(m.mode==='chaos'?.5:1)*(me.active?1/(ULTS[me.kind].rate??1):1)),0,1)*100+'%';
     if(!me.hp){
       const left=clamp(me.wait-age,0,m.opt.respawn);
       $('timer').textContent=Math.max(1,Math.ceil(left/1000));

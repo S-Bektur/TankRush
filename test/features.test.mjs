@@ -70,3 +70,63 @@ test('Replay bounds frames, replays local view in order, releases prior life on 
   replay.record(15000);replay.record(15100);replay.start(15110,'B',false);replay.stop();
   assert.ok(!replay.playing&&root.hidden);
 });
+
+function fight(kind,Room=Arena){
+  const r=new Room('SKILL',0),a=r.add('A',kind,0),b=r.add('B',1,0);
+  Object.assign(a,{x:400,y:40,team:1,a:0,body:0,shield:0,energy:100});
+  Object.assign(b,{x:480,y:40,team:2,shield:0,energy:80});
+  r.activate(a,3000);
+  return {r,a,b};
+}
+test('Cyclone hits 12 times, never through cover or friendly or spawn shields',()=>{
+  const {r,a,b}=fight(13),hp=b.hp;
+  const ally=r.add('ally',0,0);
+  Object.assign(ally,{x:330,y:40,team:1,shield:0});
+  for(let t=3000;t<=9200;t+=50)r.tick(t,.05);
+  assert.equal(b.hp,hp-96);assert.equal(ally.hp,ally.maxHp);assert.equal(a.hp,a.maxHp);
+  const w=fight(13);
+  w.r.map={...w.r.map,cells:w.r.map.cells.slice()};w.r.map.cells[5]=1;
+  w.a.x=390;w.b.x=500;w.r.tick(3000,.01);
+  assert.equal(w.b.hp,hp);
+  w.r.map.cells[5]=0;w.b.shield=3700;w.r.tick(3500,.01);
+  assert.equal(w.b.hp,hp);
+  w.b.x=510;w.r.tick(4000,.01);assert.equal(w.b.hp,hp);
+});
+test('JSON edits affect actual damage, range, duration, cadence, velocity and charge',async t=>{
+  const {Arena:Room}=await fixture(t,c=>{
+    Object.assign(c.Ультимейты.Вихрь,{Урон:19,Радиус:175,'Длительность (сек)':1,'Интервал (мс)':250,'Скорость зарядки (×)':2});
+    Object.assign(c.Ультимейты.Стриж,{Количество:7,'Скорость снаряда':501,Урон:33});
+  });
+  const {r,a,b}=fight(13,Room);
+  b.x=550;
+  for(let t=3000;t<=4000;t+=50)r.tick(t,.05);
+  assert.equal(b.hp,b.maxHp-76);assert.ok(a.energy>30);
+  const shots=fight(14,Room).r.bullets;
+  assert.equal(shots.length,7);assert.equal(shots[0].vx,501);assert.equal(shots[0].damage,33);
+});
+test('Bad interval rejected with name of tank and field',async t=>{
+  await assert.rejects(fixture(t,c=>c.Ультимейты.Вихрь['Интервал (мс)']=0),/Вихрь.*Интервал/);
+});
+test('Three new lights drain charge, pierce two targets and accelerate allies',()=>{
+  const emp=fight(17);assert.ok(emp.b.energy<50);
+  const {a,b,r}=fight(18),c=r.add('C',1,0);
+  Object.assign(c,{x:570,y:40,team:2,shield:0});
+  for(let t=3000;t<3200;t+=20)r.tick(t,.02);
+  assert.equal(b.hp,b.maxHp-72);assert.equal(c.hp,c.maxHp-72);
+  const speed=fight(19);speed.b.team=1;speed.r.tick(3100,.01);
+  assert.equal(speed.b.haste,1.45);assert.equal(speed.a.haste,1.45);
+});
+test('New mediums boost burst damage, push back and fire a fan',()=>{
+  const f=fight(20);f.r.fire(f.a,3010);assert.equal(f.r.bullets[0].damage,12);assert.ok(f.a.reload<3350);
+  const echo=fight(21);assert.ok(echo.b.x>480);
+  assert.equal(fight(22).r.bullets.length,9);
+});
+test('New heavies ram once, protect allies and pull opponents',()=>{
+  const ram=fight(23);ram.b.x=459;ram.r.control(ram.a,{x:1,y:0,a:0},3000);
+  for(let t=3000;t<3200;t+=20)ram.r.tick(t,.02);
+  assert.equal(ram.b.hp,ram.b.maxHp-64);
+  const {a,b,r}=fight(24);const c=r.add('C',1,0);
+  Object.assign(c,{x:320,y:40,team:1,shield:0});r.hurt(c,b,100,3100);
+  assert.equal(c.hp,c.maxHp-45);
+  const pull=fight(25);pull.r.tick(3100,.01);assert.ok(pull.b.x<480);
+});

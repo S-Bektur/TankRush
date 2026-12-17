@@ -39,7 +39,7 @@ function waypoint(map,bot,goal) {
 }
 
 const hidden=(p,now)=>p.kind===3&&p.activeUntil>now;
-const gain=(p,n)=>{p.energy=Math.min(100,p.energy+n*(p.fast?5:1));if(p.energy>99.999999)p.energy=100};
+const gain=(p,n)=>{p.energy=Math.min(100,p.energy+n*ULTS[p.kind].charge*(p.fast?5:1));if(p.energy>99.999999)p.energy=100};
 
 // Retain scoreboard entries without exposing cloaked coordinates.
 export function forViewer(state,id){
@@ -72,8 +72,8 @@ function think(room,bot,now){
   const error=.16*Math.sin(now*.003+bot.id*14)+.05*(Math.random()-.5);
   const aim=Math.atan2(dy,dx)+error*[1.9,1,.32][level];
   const fire=!!visible && now>=bot.ready && now>=enemy.shield;
-  if(room.opt.ults&&visible&&bot.energy>=100&&enemy.shield<=now&&
-    (bot.kind!==16||d<200)&&(bot.kind!==15||bot.hp<bot.maxHp-25||room.players.some(q=>q.hp&&ally(q,bot)&&q.hp<q.maxHp-25&&distance(q,bot)<245))&&(bot.kind!==6||d<225)&&(bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
+  if(room.opt.ults&&(![17,21,25].includes(bot.kind)||d<=ULTS[bot.kind].radius)&&visible&&bot.energy>=100&&enemy.shield<=now&&
+    (bot.kind!==16||d<ULTS[16].radius)&&(bot.kind!==15||bot.hp<bot.maxHp-25||room.players.some(q=>q.hp&&ally(q,bot)&&q.hp<q.maxHp-25&&distance(q,bot)<ULTS[15].radius))&&(bot.kind!==6||d<ULTS[6].radius)&&(bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
   const health=room.opt.heals&&room.map.heals.find((h,i)=>bot.hp<TANKS[bot.kind].hp*.35 &&
     room.healAt[i]<=now && distance(bot,h)<325);
   const goal=room.match.goal(bot,enemy);
@@ -159,7 +159,7 @@ export class Arena {
     }
     const a=Math.atan2(ROWS*CELL/2-loc.y,COLS*CELL/2-loc.x);
     Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
-      slow:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
+      slow:0,quakeUntil:0,haste:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
     this.match.balance(p,now);
   }
   select(p,kind,now){
@@ -187,31 +187,36 @@ export class Arena {
     if(p.kind===5&&!targets.length)return;
     p.energy=0;
     p.shield=0;
-    p.activeUntil=now+ULTS[p.kind].ms;
+    const u=ULTS[p.kind];
+    p.activeUntil=now+u.ms;
     this.events.push(['ult',p.id,p.kind,round(p.x),round(p.y)]);
     switch(p.kind){
-      case 0: if(p.reload>now)p.reload=now+(p.reload-now)/2;break;
+      case 0:case 20: if(p.reload>now)p.reload=now+(p.reload-now)/u.rate;break;
       case 1:{
-        const heal=Math.min(40,p.maxHp-p.hp);
+        const heal=Math.min(u.heal,p.maxHp-p.hp);
         p.hp+=heal;
         if(heal)this.events.push(['heal',p.id,heal,round(p.x),round(p.y)]);
         break;
       }
-      case 2:p.rammed.clear();break;
+      case 2:case 23:p.rammed.clear();break;
       case 4:
-        for(let i=0;i<12;i++)this.special(p,p.a+(i-5.5)*.12,now);
+        for(let i=0;i<u.count;i++)this.special(p,p.a+(i-(u.count-1)/2)*u.spread,now);
         break;
       case 5:
         p.targets=targets.map(t=>t.id);
-        p.rockets=6;p.launch=now;break;
+        p.rockets=u.count;p.launch=now;break;
       default:cast(this,p,now);
     }
   }
   special(p,a,now,target){
-    const rocket=p.kind===5,speed=rocket?420:500;
+    const u=ULTS[p.kind],speed=u.velocity;
     this.bullets.push({id:this.nextId++,owner:p,kind:p.kind,special:true,target,
       x:p.x,y:p.y,vx:speed*Math.cos(a),vy:speed*Math.sin(a),
-      damage:rocket?18:15,until:now+(rocket?2400:850)});
+      damage:u.damage,until:now+u.life});
+  }
+  aura(p,kind,now){
+    return this.players.some(q=>q.kind===kind&&q.hp&&q.activeUntil>now&&
+      (q===p||ally(p,q))&&distance(q,p)<=ULTS[kind].radius);
   }
   hurt(p,owner,damage,now,x=round(p.x),y=round(p.y),weapon=owner.kind){
     if(this.match.result||ally(p,owner)||!p.hp||p.shield>now)return;
@@ -221,7 +226,10 @@ export class Arena {
       owner.damage+=Math.min(p.hp,damage);p.hp=Math.max(0,p.hp-damage);
       this.events.push(['hit',x,y,damage,p.id,owner.id]);return;
     }
-    const amount=Math.min(p.hp,p.kind===1&&p.activeUntil>now?Math.round(damage*.2):damage);
+    const armor=p.activeUntil>now?ULTS[p.kind].resist??0:0;
+    const resist=Math.max(armor,this.aura(p,24,now)?ULTS[24].resist:0);
+    const amount=Math.min(p.hp,Math.round(damage*(100-resist)/100));
+    if(!amount)return;
     p.hp-=amount;
     owner.damage=(owner.damage||0)+amount;
     if(owner.id&&!owner.base)gain(owner,amount*.2);
@@ -248,42 +256,42 @@ export class Arena {
     }
   }
   fire(p,now){
-    const ambush=hidden(p,now);
+    const ambush=hidden(p,now),u=p.activeUntil>now?ULTS[p.kind]:null;
     if(ambush)p.activeUntil=0;
     const spec=TANKS[p.kind],co=Math.cos(p.a),si=Math.sin(p.a);
     p.shield=0;
     if(!p.remaining){
-      p.reload=now+spec.reload*(p.kind===0&&p.activeUntil>now?.5:1)*(p.bot?[1.85,1.32,1][this.opt.level]:1)*(this.opt.mode==='chaos'?.5:1);
+      p.reload=now+spec.reload/(u?.rate??1)*(p.bot?[1.85,1.32,1][this.opt.level]:1)*(this.opt.mode==='chaos'?.5:1);
       p.remaining=spec.burst;
       p.nextShot=now;
     }
     p.remaining--;
-    p.nextShot+=spec.burstGap;
+    p.nextShot+=spec.burstGap/(u?.rate??1);
     // The renderer and server share the same lateral offsets and angle deltas.
     if(!launch(this,p,now))for(const [off,delta] of spec.volley){
       const direction=p.a+delta;
       this.bullets.push({id:this.nextId++,x:p.x-off*si,y:p.y+off*co,
         vx:Math.cos(direction)*spec.velocity,vy:Math.sin(direction)*spec.velocity,
-        owner:p,kind:p.kind,life:p.deaths,bounces:p.kind===10?2:0,drain:p.kind===8?(p.activeUntil>now?.75:.25):0,
-        damage:Math.round(spec.damage*(ambush?2:p.kind===8&&p.activeUntil>now?1.4:1)/(spec.volley.length*spec.burst)),until:now+(p.kind===9?1100:p.kind===10?2300:1600)});
+        owner:p,kind:p.kind,life:p.deaths,bounces:p.kind===10?2:0,drain:p.kind===8?(u?u.drain/100:.25):0,
+        damage:Math.round(spec.damage*(p.kind===10?1:u?.power??1)/(spec.volley.length*spec.burst)),until:now+(p.kind===9?1100:p.kind===10?2300:1600)});
     }
     this.events.push(['fire',p.id,round(p.x),round(p.y),p.a,p.kind]);
   }
   // A short substep also catches impacts close to a corner or after a slow frame.
   advance(b,now,dt){
     const ignite=()=>{
-      if(b.special&&b.kind===4)this.zones.push({x:round(b.x),y:round(b.y),owner:b.owner,until:now+4000,next:now+500});
+      if(b.special&&b.kind===4)this.zones.push({x:round(b.x),y:round(b.y),owner:b.owner,until:now+ULTS[4].linger,next:now+ULTS[4].interval});
     };
     if(now>=b.until){if(b.kind===9)grenade(this,b,now);ignite();return false}
     if(b.target){
       const t=this.players.concat(this.match.bases).find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
       if(!t)b.target=null;
       else{
-        const a=rotateToward(Math.atan2(b.vy,b.vx),Math.atan2(t.y-b.y,t.x-b.x),175,dt);
-        b.vx=420*Math.cos(a);b.vy=420*Math.sin(a);
+        const a=rotateToward(Math.atan2(b.vy,b.vx),Math.atan2(t.y-b.y,t.x-b.x),ULTS[5].guidance,dt);
+        b.vx=ULTS[5].velocity*Math.cos(a);b.vy=ULTS[5].velocity*Math.sin(a);
       }
     }
-    const sub=Math.max(1,Math.ceil(TANKS[b.kind].velocity*dt/8));
+    const sub=Math.max(1,Math.ceil(Math.hypot(b.vx,b.vy)*dt/8));
     for(let n=0;n<sub;n++){
       const ox=b.x,oy=b.y;
       b.x+=b.vx*dt/sub;
@@ -317,7 +325,9 @@ export class Arena {
       if(this.match.contact(b,now))return false;
       for(const p of this.players){
         if(p.hp<=0||ally(p,b.owner)||p===b.owner||distance(p,b)>TANKS[p.kind].radius+5)continue;
+        if(b.pierced?.has(p.id))continue;
         if(impact(this,b,p,now))return true;
+        if(b.pierced){b.pierced.add(p.id);continue}
         ignite();return false;
       }
     }
@@ -339,24 +349,26 @@ export class Arena {
       else gain(p,.5*dt);
       const active=p.activeUntil>now;
       if(active)pulse(this,p,now);
-      p.a=turnTurret(p.a,a,p.kind,dt*(active&&p.kind===0?1.5:1));
-      if(active&&p.kind===2&&(x||y||p.driveSpeed)){
+      p.a=turnTurret(p.a,a,p.kind,dt*(active&&p.kind===0?ULTS[0].turret:1));
+      if(active&&(p.kind===2||p.kind===23)&&(x||y||p.driveSpeed)){
         for(const q of this.players){
           if(q===p||ally(p,q)||!q.hp||q.shield>now||p.rammed.has(q.id))continue;
           const dx=q.x-p.x,dy=q.y-p.y;
           if(dx*Math.cos(p.body)+dy*Math.sin(p.body)>0&&
-            distance(p,q)<=TANKS[q.kind].radius+22+Math.max(1,p.driveSpeed*dt)){
-            p.rammed.add(q.id);this.hurt(q,p,35,now,q.x,q.y,2);
+            distance(p,q)<=TANKS[q.kind].radius+TANKS[p.kind].radius+Math.max(1,p.driveSpeed*dt)){
+            p.rammed.add(q.id);this.hurt(q,p,ULTS[p.kind].damage,now,q.x,q.y,p.kind);
           }
         }
       }
+      p.haste=this.aura(p,19,now)?ULTS[19].speed:0;
+      p.slowFactor=p.quakeUntil>now?1-ULTS[16].slow/100:.7;
       move(this.map,p,x,y,dt,this.players,active,p.slow>now);
       while(p.rockets&&now>=p.launch){
-        const id=p.targets[(6-p.rockets)%p.targets.length];
+        const id=p.targets[(ULTS[5].count-p.rockets)%p.targets.length];
         const target=this.players.concat(this.match.bases).find(q=>q.id===id&&q.hp&&!hidden(q,now));
         const angle=target?Math.atan2(target.y-p.y,target.x-p.x):p.a;
         this.special(p,angle+(p.rockets%2?.32:-.32),now,target?.id);
-        p.launch+=150;p.rockets--;
+        p.launch+=ULTS[5].interval;p.rockets--;
       }
       // Bots hold fire until aligned. Players can fire during a turn.
       // A tap commits the burst. Re-sample position and turret for each round.
@@ -378,10 +390,10 @@ export class Arena {
     // Overlapping flames from the same salvo never multiply the burn rate.
     for(const z of this.zones){
       if(now<z.next||z.next>z.until)continue;
-      z.next+=500;
+      z.next+=ULTS[4].interval;
       for(const q of this.players){
-        if(q===z.owner||ally(q,z.owner)||!q.hp||distance(z,q)>46||q.burnUntil>z.next-500||!clearPath(this.map,z,q,1,true))continue;
-        this.hurt(q,z.owner,5,now,q.x,q.y,4);q.burnUntil=z.next;
+        if(q===z.owner||ally(q,z.owner)||!q.hp||distance(z,q)>ULTS[4].radius||q.burnUntil>z.next-ULTS[4].interval||!clearPath(this.map,z,q,1,true))continue;
+        this.hurt(q,z.owner,ULTS[4].burn,now,q.x,q.y,4);q.burnUntil=z.next;
       }
     }
     this.zones=this.zones.filter(z=>z.until>now);

@@ -435,3 +435,21 @@ p,#error{font:normal 1.01rem/1.47 var(--text);color:#c8dcf8;margin:1rem 0 0}
   .choices .choice b,.choices .choice[data-kind="5"] b,.choices .choice[data-kind="16"] b{font-size:min(.68rem,2.25cqw)}
 }
 @media(max-width:620px){.classSetup{gap:.25rem}#allowed{gap:.32rem}.classSetup label{font-size:.82rem}#firstTank{width:100%}}
+
+/* Keep three rows visible and reserve the same height when filtering. */
+#tanks{min-height:13.42rem}
+#tanks .choice{height:4.1rem}
+#tanksClasses{bottom:15.15rem}
+.exhibit .model{bottom:18rem;height:18rem}
+#change .choice{height:4.25rem}
+@media(max-aspect-ratio:117/100), (max-width:879px) and (min-height:569px){
+  #tanks{min-height:17.68rem}
+  #tanks .choice{height:3.2rem}
+  #tanksClasses{bottom:17.95rem}
+  .exhibit .model{bottom:21.1rem;height:12rem}
+  .exhibit{height:42rem}
+  #change .choice{height:3.4rem}
+}
+
+.choices .choice img{top:.06rem;height:calc(100% - 1.05rem);transform-origin:center bottom}
+.choices .choice b{position:absolute;bottom:.17rem;z-index:1}
