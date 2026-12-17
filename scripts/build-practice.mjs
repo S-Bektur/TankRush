@@ -8,7 +8,7 @@ const url=file=>'data:image/'+(file.endsWith('.svg')?'svg+xml':'webp')+';base64,
 const assets=s=>s.replace(/art\/(icon\.svg|logo\.svg|canyon\.webp|0\.webp)/g,link=>url(link));
 const inline=(s)=>'data:text/javascript;base64,'+Buffer.from(s,'utf8').toString('base64');
 const imports={};
-for(const file of ['shared/rules.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
+for(const file of ['shared/rules.mjs','shared/modes.mjs','server/match.mjs','client/match-ui.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
     'client/tracks.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
   let source=read(file);
   if(file==='client/ui.mjs'){
@@ -21,7 +21,7 @@ for(const file of ['shared/rules.mjs','server/arena.mjs','server/weapons.mjs','c
       .replace(/  const configured=[\s\S]*?  socket=new WebSocket\(url\);/,'  socket=new Practice();')
       .replace(/history\.replaceState\([^\n]+/g,'')
       .replace(/^\$\('joinRoom'\).onclick=.*$/m,
-        "$('joinRoom').onclick=()=>enter({type:'create',map,bots:3});")
+        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?0:map,bots:3});")
       .replace(/const invite=new URLSearchParams[\s\S]+$/,'')
       .replace('Комната \'+battle.info.code+\' · Бой','Тренировка · Бой');
     if(source.includes('new WebSocket')||!source.includes('new Practice()'))throw Error('Practice entry point missing');
@@ -30,9 +30,9 @@ for(const file of ['shared/rules.mjs','server/arena.mjs','server/weapons.mjs','c
   imports['tankrush/'+basename(file)]=inline(source);
 }
 let html=assets(read('client/index.html')).replace('<link rel="stylesheet" href="style.css">',
-  '<style>'+assets(read('client/style.css'))+' #invite{pointer-events:none}#invite>span:last-child,.private{display:none!important}</style>')
+  '<style>'+assets(read('client/style.css'))+' #password{display:none}#invite{pointer-events:none}#invite>span:last-child,.private{display:none!important}</style>')
   .replace('Tank Rush — Танковая арена','Tank Rush — Тренировка')
-  .replace('Создать комнату','Выбрать карту').replace('Войти в комнату','Быстрый бой')
+  .replace('Создать комнату','Настроить бой').replace('Войти в комнату','Быстрый бой')
   .replace('data-icon="login"','data-icon="play"')
   .replace('id="invite" class="hudBox" title="Скопировать ссылку на комнату"','id="invite" class="hudBox" disabled style="opacity:1"')
   .replace('Пригласите друга по коду комнаты','Свободный заезд')

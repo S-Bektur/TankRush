@@ -62,6 +62,8 @@
           <button class="square" id="options" title="Меню (Esc)" aria-label="Меню игры" data-icon="menu"></button>
         </div>
       </div>
+      <div id="objective"></div>
+      <div id="matchPanel" class="panel" hidden></div>
       <div id="feed"></div>
       <div class="hudBox" id="health">
         <img alt="" id="portrait" src="art/0.webp">
@@ -90,8 +92,18 @@
   <dialog id="modal" class="panel">
     <div class="dialogTop"><h2 id="dialogTitle"></h2><button class="square close" id="close" data-icon="close" title="Закрыть" aria-label="Закрыть"></button></div>
     <form id="create" hidden>
+      <div class="modeRow"><select id="mode" aria-label="Режим игры"></select><span id="goal"></span></div>
+      <div class="mapRow"><b id="feature"></b><button type="button" id="randomMap">⚄ Случайная карта</button></div>
       <div class="maps" id="maps" role="group" aria-label="Выберите карту"></div>
+      <div id="settings">
+      <label>Игроки<select id="cap"></select></label>
+      <label>Сложность<select id="level"><option value="0">Лёгкая</option><option value="1" selected>Средняя</option><option value="2">Сложная</option></select></label>
+      <label>Время<select id="minutes"><option value="0">Без лимита</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="15">15 минут</option></select></label>
+      <label>Возрождение<select id="respawn"><option value="3">3 сек.</option><option value="5" selected>5 сек.</option><option value="10">10 сек.</option></select></label>
+      </div>
       <div class="row botRow"><label for="bots">Боты</label><div class="stepper"><button type="button" id="minus" aria-label="Убрать бота" data-icon="minus"></button><output id="bots">3</output><button type="button" id="plus" aria-label="Добавить бота" data-icon="plus"></button></div></div>
+      <div class="extras"><label><input type="checkbox" id="ults" checked> Ульты</label><label><input type="checkbox" id="heals" checked> Аптечки</label>
+      <input type="password" id="password" maxlength="32" aria-label="Пароль новой комнаты" placeholder="Пароль по желанию" autocomplete="new-password"></div>
       <label class="row private">Вход только по коду<input type="checkbox" id="private"><span class="toggle"></span></label>
       <button type="submit" class="action primary"><span data-icon="play"></span>Начать бой</button>
     </form>
@@ -100,6 +112,7 @@
         <div class="field"><span data-icon="hash"></span><input id="joinCode" placeholder="Код комнаты" maxlength="5" aria-label="Код комнаты" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
         <button type="submit" class="action primary">Войти</button>
       </div>
+      <input type="password" id="joinPassword" maxlength="32" placeholder="Пароль, если нужен" aria-label="Пароль комнаты" autocomplete="off">
       <h3>Открытые комнаты</h3>
       <div id="rooms"></div>
     </form>
@@ -112,10 +125,10 @@
         <div class="row"><span>Счёт &nbsp; / &nbsp; Меню</span><b>Tab &nbsp; / &nbsp; Esc</b></div>
       </div>
       <p>Удерживайте направление, чтобы разогнаться. Отпустите управление, чтобы затормозить. На телефоне ведите пальцем по левой половине экрана для движения, по правой — для прицеливания и стрельбы.</p>
-      <p>Каждый сам за себя. За уничтоженный танк даётся 1 очко. Аптечка возвращает до 45 единиц брони. Во время возрождения есть 5 секунд на смену танка. Нажмите на карточку или одну из клавиш 1–9, 0, −, = и Backspace.</p>
+      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони. Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, = и Backspace.</p>
       <p>«Шершень» выпускает три снаряда по 14 урона за одно нажатие. Ведите прицел за целью до конца очереди.</p>
       <p>«Вулкан» выпускает веером три огненных снаряда по 30 урона. Урон за весь залп достигает 90, если все три попадают в одну цель.</p>
-      <p>Нажмите на код комнаты в бою, чтобы скопировать приглашение. В комнате до 8 игроков. Если все места заняты, новый игрок заменит бота.</p>
+      <p>Нажмите на код комнаты в бою, чтобы скопировать приглашение. В комнате до 20 игроков. Если все места заняты, новый игрок заменит бота.</p>
     </section>
     <section id="pause" hidden>
       <p id="pauseText"></p>

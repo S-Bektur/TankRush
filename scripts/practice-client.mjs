@@ -18,10 +18,13 @@ export class Practice {
     const m=JSON.parse(packet);
     const now=performance.now();
     if(m.type==='create'){
-      const room=this.room=new Arena('Тренировка',m.map);
+      if(!m.bots&&['duel','royale','team','flag','siege'].includes(m.mode)){
+        queueMicrotask(()=>this.deliver({type:'error',message:'Для этого режима в тренировке добавьте хотя бы одного бота.'}));return;
+      }
+      const room=this.room=new Arena('Тренировка',m.map,false,m);
       this.player=room.add(m.name,m.kind,now);
       room.addBots(m.bots,now);
-      this.deliver({type:'joined',map:m.map,code:room.code,id:this.player.id});
+      this.deliver({type:'joined',mode:room.opt.mode,map:m.map,code:room.code,id:this.player.id});
       let last=now;
       this.timer=setInterval(()=>{
         const current=performance.now();
@@ -32,6 +35,7 @@ export class Practice {
       return;
     }
     if(!this.room)return;
+    if(m.type==='vote'||m.type==='upgrade')this.room.match.action(this.player,m,now);
     if(m.type==='input')this.room.control(this.player,m,now);
     if(m.type==='select')this.room.select(this.player,m.kind,now);
     if(m.type==='leave'){

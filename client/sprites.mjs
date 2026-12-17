@@ -187,7 +187,7 @@ export function label(c,p,own){
   const width=65;
   const x=p.x-width/2;
   rect(c,x-2,h-2,width+4,10,4,'#101935');
-  rect(c,x,h,width*p.hp/TANKS[p.kind].hp,6,3,own?'#8bf747':'#ff5350');
+  rect(c,x,h,width*p.hp/(p.target?.maxHp||TANKS[p.kind].hp),6,3,own?'#8bf747':p.target?.team===1?'#48baff':'#ff5350');
   c.strokeStyle='#142039';c.lineWidth=4;
   c.strokeText(text,p.x,h-4,130);
   c.fillStyle=own?'#edff91':'#fff';

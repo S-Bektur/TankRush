@@ -1,7 +1,8 @@
 import { W,H,TANKS,clamp,distance,touches } from '../shared/rules.mjs';
 
+import {ally} from '../shared/modes.mjs';
 const polar=(p,a,d)=>({x:p.x+d*Math.cos(a),y:p.y+d*Math.sin(a)});
-const near=(room,p,r)=>room.players.filter(q=>q.hp&&distance(p,q)<=r);
+const near=(room,p,r)=>room.players.concat(room.match.bases).filter(q=>q.hp&&distance(p,q)<=r);
 const visible=(q,now)=>q.shield<=now&&!(q.kind===3&&q.activeUntil>now);
 function clear(room,a,b){
   const n=Math.ceil(distance(a,b)/7);
@@ -11,10 +12,10 @@ function clear(room,a,b){
 function event(room,type,p,r){
   room.events.push([type,Math.round(p.x),Math.round(p.y),r]);
 }
-function blast(room,p,owner,r,damage,now,through=false){
+function blast(room,p,owner,r,damage,now,through=false,weapon=9){
   event(room,'blast',p,r);
   for(const q of near(room,p,r)){
-    if(q!==owner&&(through||clear(room,p,q)))room.hurt(q,owner,damage,now);
+    if(q!==owner&&(through||clear(room,p,q)))room.hurt(q,owner,damage,now,q.x,q.y,weapon);
   }
 }
 export function mortar(room,p,now,ult){
@@ -33,7 +34,7 @@ function shock(room,p,now,storm){
   const end=polar(p,p.a,430);
   for(let i=0;i<(storm?1:3);i++){
     const hit=near(room,from,storm?360:i?215:430).filter(q=>{
-      if(seen.has(q)||!visible(q,now)||!clear(room,from,q))return false;
+      if(ally(p,q)||seen.has(q)||!visible(q,now)||!clear(room,from,q))return false;
       if(i||storm)return true;
       const a=Math.atan2(q.y-p.y,q.x-p.x)-p.a;
       return Math.cos(a)>0&&Math.abs(Math.sin(a)*distance(p,q))<=TANKS[q.kind].radius+10;
@@ -49,7 +50,7 @@ function shock(room,p,now,storm){
       break;
     }
     room.events.push(['arc',from.x,from.y,hit.x,hit.y]);
-    room.hurt(hit,p,storm?17:Math.round(TANKS[7].damage*.75**i),now);
+    room.hurt(hit,p,storm?17:Math.round(TANKS[7].damage*.75**i),now,hit.x,hit.y,7);
     seen.add(hit);from=hit;
   }
 }
@@ -57,7 +58,7 @@ export function cast(room,p,now){
   switch(p.kind){
     case 6:
       event(room,'frost',p,235);
-      for(const q of near(room,p,235))if(q!==p&&q.shield<=now&&clear(room,p,q)){
+      for(const q of near(room,p,235))if(q!==p&&!q.base&&!ally(p,q)&&q.shield<=now&&clear(room,p,q)){
         q.frozen=now+3000;q.driveSpeed=0;q.tap=q.request=false;
       }
       break;
@@ -90,23 +91,23 @@ export function fields(room,now){
   room.fields=room.fields.filter(f=>{
     if(f.type==='shell'){
       if(now<f.at)return true;
-      blast(room,f,f.owner,f.radius,f.damage,now,true);return false;
+      blast(room,f,f.owner,f.radius,f.damage,now,true,12);return false;
     }
     if(now>=f.until)return false;
     if(now<f.at)return true;
     for(const q of near(room,f,f.radius)){
-      if(q===f.owner||q.shield>now||!clear(room,f,q))continue;
+      if(q===f.owner||ally(q,f.owner)||q.shield>now||!clear(room,f,q))continue;
       if(f.type==='mine'){
         if(distance(f,q)>TANKS[q.kind].radius+10)continue;
         blast(room,f,f.owner,f.radius,45,now);return false;
       }
-      if(q.gasAt<=now){room.hurt(q,f.owner,8,now);q.gasAt=now+500}
+      if(q.gasAt<=now){room.hurt(q,f.owner,8,now,q.x,q.y,11);q.gasAt=now+500}
     }
     return true;
   });
   for(const q of room.players){
     if(q.hp&&q.venom&&now>=q.venom.next){
-      room.hurt(q,q.venom.owner,5,now);
+      room.hurt(q,q.venom.owner,5,now,q.x,q.y,11);
       q.venom.next+=1000;
       if(q.venom.next>q.venom.until)q.venom=null;
     }
@@ -127,11 +128,11 @@ export function impact(room,b,p,now){
   if(b.kind===9){grenade(room,b,now);return false}
   if(p.shield>now){event(room,'pop',b,3);return false}
   const hp=p.hp;
-  room.hurt(p,b.owner,b.damage,now,Math.round(b.x),Math.round(b.y));
+  room.hurt(p,b.owner,b.damage,now,Math.round(b.x),Math.round(b.y),b.kind);
   if(b.kind===6&&p.hp)p.slow=now+2000;
   if(b.kind===11&&p.hp)p.venom={owner:b.owner,next:p.venom?.next??now+1000,until:now+4000};
   if(b.drain&&b.owner.hp&&b.owner.kind===8&&b.life===b.owner.deaths){
-    const t=b.owner,amount=Math.min(TANKS[8].hp-t.hp,Math.round((hp-p.hp)*b.drain));
+    const t=b.owner,amount=Math.min(t.maxHp-t.hp,Math.round((hp-p.hp)*b.drain));
     if(amount){t.hp+=amount;room.events.push(['heal',t.id,amount,t.x,t.y])}
   }
   return false;

@@ -5,6 +5,7 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WS from './vendor/node_modules/faye-websocket/lib/faye/websocket.js';
 import { MAPS, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
+import { options,MODES } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
 
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
@@ -77,6 +78,9 @@ export function createGameServer() {
   function handle(c,m,now) {
     const error=message=>send(c,{type:'error',message});
     switch(m.type){
+      case 'vote':case 'upgrade':
+        if(c.room)c.room.match.action(c.player,m,now);
+        break;
       case 'input':
         if(c.room)c.room.control(c.player,m,now);
         break;
@@ -88,7 +92,7 @@ export function createGameServer() {
         if(now-c.lastList<250)return;
         c.lastList=now;
         send(c,{type:'list',rooms:[...rooms.values()].filter(r=>!r.private).slice(-80).reverse().map(r=>({
-          code:r.code,map:r.mapId,count:r.humans,host:r.players.find(p=>!p.bot).name
+          code:r.code,map:r.mapId,mode:r.opt.mode,cap:r.opt.cap,locked:!!r.password,count:r.humans,host:r.players.find(p=>!p.bot).name
         }))});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
@@ -100,22 +104,30 @@ export function createGameServer() {
         let room;
         if(m.type==='create'){
           if(rooms.size>=100)return error('Все комнаты заняты');
-          if(!Number.isInteger(m.map)||!MAPS[m.map]||!Number.isInteger(m.bots)||m.bots<0||m.bots>5)
-            return error('Проверьте карту и число ботов');
+          if(m.map===-1)m.map=randomInt(MAPS.length);
+          if(!Number.isInteger(m.map)||!MAPS[m.map]||!Number.isInteger(m.bots)||
+            m.mode!==undefined&&(typeof m.mode!=='string'||!Object.hasOwn(MODES,m.mode))||
+            m.password!==undefined&&(typeof m.password!=='string'||m.password.length>32))return error('Проверьте параметры боя');
           let code;
           do code=makeCode(); while(rooms.has(code));
-          room=new Arena(code,m.map,m.private===true);
+          try{options(m);room=new Arena(code,m.map,m.private===true,m)}
+          catch{return error('Проверьте размер комнаты и число ботов')}
+          room.password=m.password||'';
           rooms.set(code,room);
         }else{
           if(typeof m.code!=='string')return error('Введите код комнаты');
           room=rooms.get(m.code.trim().toUpperCase());
           if(!room)return error('Комната не найдена. Проверьте код.');
-          if(room.humans>=MAX_PLAYERS)return error('В комнате нет свободных мест');
+          if(room.password&&room.password!==m.password)return error('Введите верный пароль комнаты');
+          if(room.match.result)return error('Идёт голосование. Дождитесь следующего матча');
+          if(room.opt.mode==='royale'&&room.match.start!==null&&now>=room.match.start)return error('Битва уже началась. Дождитесь следующего матча');
+          if(room.humans>=room.opt.cap)return error('В комнате нет свободных мест');
         }
         c.player=room.add(name,m.kind,now);
+        if(!c.player)return error('В комнате нет свободных мест');
         c.room=room;
         if(m.type==='create')room.addBots(m.bots,now);
-        send(c,{type:'joined',map:room.mapId,code:room.code,id:c.player.id});
+        send(c,{type:'joined',mode:room.opt.mode,map:room.mapId,code:room.code,id:c.player.id});
         break;
       }
     }

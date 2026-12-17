@@ -3,6 +3,7 @@ import { $, tick, tankButtons, tankShortcut, mark, showTank, toast, sound, get, 
 import { makeGround } from './terrain.mjs';
 import { Battle } from './battle.mjs';
 
+import {MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
 let kind=Number(get('kind','0')),map=Number(get('map','0')),bots=3;
 if(!validTank(kind))kind=0;
 if(!MAPS[map])map=0;
@@ -23,7 +24,9 @@ tankButtons($('tanks'),chooseTank);
 showTank(kind);
 function chooseMap(i){
   map=i;
-  save('map',i);
+  if(i>=0)save('map',i);
+  $('feature').textContent=FEATURES[i]||'Сервер выберет одну из 10 карт';
+  $('randomMap').classList.toggle('picked',i<0);
   mark($('maps'),i);
   sound('pick');
 }
@@ -42,17 +45,34 @@ function prepareMaps(){
     root.append(btn);
   });
   mark(root,map);
+  $('feature').textContent=FEATURES[map]||'Сервер выберет одну из 10 карт';
 }
 function changeBots(n){
-  bots=clamp(n,0,5);
+  const max=$('mode').value==='survival'?0:Number($('cap').value)-1;
+  bots=clamp(n,0,max);
   $('bots').textContent=bots;
   $('minus').disabled=bots===0;
-  $('plus').disabled=bots===5;
+  $('plus').disabled=bots===max;
   sound('pick');
 }
 $('minus').onclick=()=>changeBots(bots-1);
 $('plus').onclick=()=>changeBots(bots+1);
 
+for(const [id,[name]] of Object.entries(MODES))$('mode').add(new Option(name,id));
+function modeChanged(){
+  const mode=$('mode').value,[min,max]=limits(mode);
+  $('goal').textContent=MODES[mode][1];
+  $('cap').replaceChildren();
+  for(let i=min;i<=max;i+=teams(mode)?2:1)$('cap').add(new Option(teams(mode)?i/2+' × '+i/2:String(i),i));
+  $('cap').value=String(mode==='royale'?12:Math.min(max,8));
+  $('respawn').disabled=['royale','survival'].includes(mode);
+  $('bots').parentElement.parentElement.hidden=mode==='survival';
+  changeBots(mode==='royale'?11:mode==='duel'?1:teams(mode)?7:3);
+}
+$('mode').onchange=modeChanged;
+$('cap').onchange=()=>changeBots(teams($('mode').value)||$('mode').value==='royale'?Number($('cap').value)-1:bots);
+$('randomMap').onclick=()=>chooseMap(-1);
+modeChanged();
 function fail(message){
   waiting=false;
   if(!modal.open) return toast(message);
@@ -71,14 +91,14 @@ function setConnected(state,label){
 function home(){
   closeDialog();
   if(battle){
-    const last=battle.pending??battle.me?.kind;
+    const last=['race','chaos'].includes(battle.info.mode)?kind:battle.pending??battle.me?.kind;
     if(validTank(last)){kind=last;save('kind',last);showTank(last)}
     battle.destroy();
   }
   battle=null;
   $('game').hidden=true;
   $('menu').hidden=false;
-  $('joinCode').value='';
+  $('joinCode').value='';$('joinPassword').value='';$('password').value='';
   waiting=false;
   history.replaceState(null,'',location.pathname);
 }
@@ -88,6 +108,7 @@ function start(m){
   $('menu').hidden=true;
   $('game').hidden=false;
   history.replaceState(null,'',location.pathname+'?room='+m.code);
+  battle?.destroy();
   battle=new Battle(m,send);
   sound('up');
 }
@@ -108,11 +129,15 @@ function rooms(items){
     btn.children[0].textContent=r.code;
     btn.children[1].textContent=MAPS[r.map].name;
     const s=document.createElement('small');
-    s.textContent=r.host;
+    s.textContent=(r.locked?'🔒 ':'')+MODES[r.mode][0]+' · '+r.host;
     btn.children[1].append(s);
-    btn.children[2].textContent=r.count+' / '+MAX_PLAYERS;
-    btn.disabled=r.count>=MAX_PLAYERS;
-    btn.onclick=()=>enter({type:'join',code:r.code});
+    btn.children[2].textContent=r.count+' / '+r.cap;
+    btn.disabled=r.count>=r.cap;
+    btn.onclick=()=>{
+      $('joinCode').value=r.code;
+      if(r.locked&&!$('joinPassword').value)return $('joinPassword').focus();
+      enter({type:'join',code:r.code,password:$('joinPassword').value});
+    };
     root.append(btn);
   }
 }
@@ -134,7 +159,9 @@ function connect(){
     const m=JSON.parse(e.data);
     switch(m.type){
       case 'joined':start(m);break;
-      case 'state':battle?.update(m);break;
+      case 'state':
+        if(battle&&battle.round!==m.match.round)start({...battle.info,map:m.match.map,round:m.match.round});
+        battle?.update(m);break;
       case 'left':home();break;
       case 'list':rooms(m.rooms);break;
       case 'error':fail(m.message);break;
@@ -180,10 +207,11 @@ function openDialog(id,title){
   if(id==='scores')battle?.scores();
   if(id==='pause')$('pauseText').textContent='Комната '+battle.info.code+' · Бой продолжается, пока открыто меню.';
   if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
   if(id==='join')$('joinCode').focus();
   sound('pick');
 }
-$('createRoom').onclick=()=>openDialog('create','Выбор карты');
+$('createRoom').onclick=()=>openDialog('create','Настройка боя');
 $('joinRoom').onclick=()=>openDialog('join','Войти в комнату');
 $('help').onclick=()=>openDialog('guide','Как играть');
 $('close').onclick=$('resume').onclick=closeDialog;
@@ -195,14 +223,16 @@ modal.addEventListener('click',e=>{
 });
 $('create').onsubmit=e=>{
   e.preventDefault();
-  enter({type:'create',map,bots,private:$('private').checked});
+  const settings=Object.fromEntries(['cap','level','minutes','respawn'].map(k=>[k,Number($(k).value)]));
+  enter({type:'create',map:map<0?Math.floor(Math.random()*MAPS.length):map,bots,...settings,mode:$('mode').value,
+    ults:$('ults').checked,heals:$('heals').checked,password:$('password').value,private:$('private').checked});
 };
 $('joinCode').oninput=()=>{$('joinCode').value=$('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};
 $('join').onsubmit=e=>{
   e.preventDefault();
   const code=$('joinCode').value.toUpperCase().trim();
   if(code.length!==5)return fail('Введите 5 символов кода');
-  enter({type:'join',code});
+  enter({type:'join',code,password:$('joinPassword').value});
 };
 $('invite').onclick=async()=>{
   try{

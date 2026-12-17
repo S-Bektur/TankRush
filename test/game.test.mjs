@@ -207,7 +207,7 @@ test('Only dead players can choose a new tank, and only for exactly five seconds
 });
 
 test('Pickups have a cooldown, bots yield their places to human players',()=>{
-  const room=new Arena('TEST3',1);
+  const room=new Arena('TEST3',1,false,{cap:MAX_PLAYERS});
   const p=room.add('one',1,0);
   Object.assign(p,room.map.heals[0],{hp:30});
   room.tick(100,.016);
@@ -218,8 +218,8 @@ test('Pickups have a cooldown, bots yield their places to human players',()=>{
   assert.equal(p.hp,120);
   room.addBots(5,12700);
   for(let i=1;i<MAX_PLAYERS;i++)assert.ok(room.add('user'+i,0,12700));
-  assert.equal(room.humans,8);
-  assert.equal(room.players.length,8);
+  assert.equal(room.humans,MAX_PLAYERS);
+  assert.equal(room.players.length,MAX_PLAYERS);
   assert.equal(room.add('nine',0,12700),null);
 });
 
@@ -599,4 +599,140 @@ test('Goliath fires past obstacles, clamps range and drops fifteen shells',()=>{
   p.energy=100;room.control(p,{x:0,y:0,a:0,range:99999,ult:true},900);room.tick(900,.01);
   assert.equal(room.fields.length,15);assert.equal(room.fields[0].x,900);
   room.remove(p);assert.equal(room.fields.length,0);
+});
+
+function match(mode,settings={},map=0){
+  const r=new Arena('TR20',map,false,{mode,...settings});
+  const a=r.add('A',0,0),b=r.add('B',2,0);
+  r.tick(5,.005);
+  for(const q of r.players)q.shield=0;
+  return {r,a,b,m:r.match};
+}
+test('Team score, no friendly fire, configurable respawn and victory',()=>{
+  const {r,a,b,m}=match('team',{respawn:3});
+  const c=r.add('C',0,0);c.shield=0;
+  assert.equal(a.team,c.team);assert.notEqual(a.team,b.team);
+  r.hurt(c,a,100,10);assert.equal(c.hp,135);
+  m.score[0]=29;r.hurt(b,a,999,10);
+  assert.equal(m.result.winner,'Синие');assert.equal(b.deadUntil,3010);
+  assert.equal(m.result.rows[0][3],95);
+});
+test('Flag pickup, drop, recovery and third capture',()=>{
+  const {r,a,b,m}=match('flag');
+  Object.assign(a,m.homes[1]);Object.assign(b,{x:750,y:650});
+  m.after(20,.01);assert.equal(m.flags[1].carrier,a.id);
+  r.hurt(a,b,200,25);assert.ok(m.flags[1].drop);
+  Object.assign(b,m.homes[1]);m.after(35,.01);assert.equal(m.flags[1].drop,0);
+  r.spawn(a,50);Object.assign(a,m.homes[1]);m.after(55,.01);
+  m.score[0]=2;Object.assign(a,m.homes[0]);m.after(60,.01);
+  assert.equal(m.result.winner,'Синие');
+});
+test('Contested hill pauses, moves at 45 s and scores to 150',()=>{
+  const {a,b,m}=match('hill');Object.assign(a,m.zone);Object.assign(b,m.zone);
+  m.after(300,1);assert.equal(a.points,0);
+  const x=m.zone.x;m.before(45006);assert.notEqual(m.zone.x,x);
+  Object.assign(a,m.zone);a.points=149;m.after(45007,1);assert.equal(m.result.winner,'A');
+});
+test('Royale shrinks, upgrades and gives just one life',()=>{
+  const {r,a,b,m}=match('royale');m.before(30006);const initial=m.zone.r;
+  m.before(50005);assert.ok(m.zone.r<initial);
+  m.up(a,'armor');assert.equal(a.maxHp,160);
+  r.hurt(b,a,200,50006);m.after(50007,.01);
+  assert.ok(b.out);assert.equal(m.result.winner,'A');assert.equal(r.select(b,1,50008),false);
+});
+test('HQ fires and can be destroyed by opposing projectiles',()=>{
+  const {r,a,m}=match('siege');const h=m.bases[1];
+  Object.assign(a,{x:h.x-140,y:h.y});m.after(50,.01);
+  assert.ok(r.bullets.some(b=>b.owner===h));
+  m.contact({x:h.x,y:h.y,owner:a,damage:3000},80);m.after(81,.01);
+  assert.equal(m.result.winner,'Синие');
+});
+test('Duel resets both after a round and finishes at five wins',()=>{
+  const {r,a,b,m}=match('duel');
+  assert.ok(r.map.small);r.hurt(b,a,150,20);
+  assert.equal(a.hp,0);assert.equal(a.points,1);assert.ok(r.select(a,6,200));
+  r.tick(5030,.01);assert.equal(a.kind,6);
+  a.points=4;r.hurt(b,a,300,8000);assert.equal(m.result.winner,'A');
+});
+test('Survival upgrades, wave bosses and final victory',()=>{
+  const {r,a,m}=match('survival');
+  for(let wave=1;wave<=10;wave++){
+    assert.equal(m.wave,wave);
+    assert.equal(r.players.some(q=>q.boss),wave%5===0);
+    for(const q of r.players)if(q.bot){q.hp=0;q.out=true}
+    m.after(10000*wave,.01);
+    if(wave===1){
+      m.action(a,{type:'upgrade',stat:'speed'},10001);
+      m.action(a,{type:'upgrade',stat:'power'},10002);
+      assert.equal(a.boost.speed,1);assert.equal(a.boost.power,0);
+    }
+    if(wave<10)m.before(m.nextWave);
+  }
+  assert.equal(m.result.winner,'Все волны пройдены');
+});
+test('Chaos doubles fire rate and accelerates energy gain',()=>{
+  const {r,a}=match('chaos');
+  const e=a.energy;r.tick(100,.02);near(a.energy-e,.05);
+  r.fire(a,101);near(a.reload-101,TANKS[a.kind].reload/2);
+  assert.equal(r.select(a,7,105),false);
+});
+test('Arms race advances exactly once per weapon and completes at 13',()=>{
+  const {r,a,b,m}=match('race');assert.equal(b.kind,0);
+  for(let i=0;i<13;i++){
+    assert.equal(a.kind,i);r.spawn(b,0);b.shield=0;r.hurt(b,a,1000,4000+i);
+  }
+  assert.equal(m.result.winner,'A');assert.equal(a.points,13);
+});
+test('Timeout, single vote per human, next arena resets scores',()=>{
+  const {r,a,b,m}=match('solo',{minutes:3,ults:false,heals:false});
+  a.energy=100;r.activate(a,4);assert.equal(a.activeUntil,0);
+  assert.ok(!r.snapshot(4).heals.some(Boolean));
+  a.kills=3;r.tick(180006,.01);assert.equal(m.result.winner,'A');
+  const id=m.result.maps[1];
+  for(const p of [a,a,b])m.action(p,{type:'vote',map:id},180007);
+  assert.equal(m.tally()[1],2);
+  r.tick(195007,.01);assert.equal(r.mapId,id);assert.equal(r.match.round,2);
+  assert.equal(a.kills,0);assert.equal(a.energy,0);
+});
+test('Bridge damage is private to one room, restores after 12 seconds',()=>{
+  const {r,a,m}=match('solo',{},5);const bridge=m.stage.bridges[0];
+  Object.assign(a,{x:40,y:40});const i=cellOf(bridge.x,bridge.y);
+  for(let n=0;n<4;n++)m.contact({...bridge,owner:a,kind:0},50);
+  assert.equal(r.map.cells[i],3);assert.equal(MAPS[5].cells[i],0);
+  m.before(12051);assert.equal(r.map.cells[i],0);
+});
+test('Lava, barrels and night visibility respect server positions',()=>{
+  const {a,m}=match('solo',{},3);Object.assign(a,m.stage.lava[0]);m.after(505,.01);
+  assert.equal(a.hp,127);
+  const factory=match('solo',{},6);const v=factory.m.stage.barrels[0];
+  Object.assign(factory.b,v);factory.m.contact({...v,owner:factory.a,kind:0},70);
+  assert.equal(factory.b.hp,30);
+  const night=match('solo',{},7);Object.assign(night.a,{x:70,y:80});Object.assign(night.b,{x:1200,y:80});
+  assert.equal(forViewer(night.r.snapshot(100),night.a.id).players[1].x,undefined);
+});
+test('Password rooms check credentials and never send password to clients',async t=>{
+  const {ws}=await gameFor(t),a=await client(ws),b=await client(ws);
+  a.send({type:'create',mode:'team',map:8,cap:4,bots:3,name:'A',kind:4,password:'lock-test'});
+  const {code}=await a.next('joined');
+  b.send({type:'join',code,kind:4,name:'B',password:'bad'});
+  assert.match((await b.next('error')).message,/пароль/);
+  b.send({type:'join',code,kind:4,name:'B',password:'lock-test'});
+  await b.next('joined');const s=await b.next('state');
+  assert.equal(s.players.length,4);assert.equal(s.match.mode,'team');
+  assert.ok(!JSON.stringify(s).includes('lock-test'));a.close();b.close();
+});
+
+test('Twenty WebSocket players replace nineteen bots and receive the same arena',async t=>{
+  const {ws}=await gameFor(t);
+  const all=await Promise.all(Array.from({length:21},()=>client(ws)));
+  t.after(()=>all.forEach(c=>c.close()));
+  const [host,...guests]=all;
+  host.send({type:'create',name:'Host',kind:2,mode:'solo',cap:20,bots:19,map:9});
+  const {code}=await host.next('joined');
+  for(const [i,c] of guests.entries()){
+    c.send({type:'join',name:'Guest'+i,kind:i%13,code});
+    if(i<19)await c.next('joined');else await c.next('error');
+  }
+  const snapshots=await Promise.all(all.slice(0,20).map(c=>c.next('state',s=>s.players.length===20&&s.players.every(q=>!q.bot))));
+  assert.ok(snapshots.every(s=>s.match.map===9&&s.match.opt.cap===20&&s.match.round===1));
 });

@@ -3,6 +3,8 @@ import { ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX
 
 import {cast,launch,pulse,fields,impact,grenade} from './weapons.mjs';
 
+import {ally,options} from '../shared/modes.mjs';
+import {Match} from './match.mjs';
 const idle=()=>({x:0,y:0,a:0,fire:false});
 const botNames=['Бублик','Иней','Марс','Киви','Норд'];
 const rand=n=>Math.floor(Math.random()*n);
@@ -37,42 +39,51 @@ function waypoint(map,bot,goal) {
 }
 
 const hidden=(p,now)=>p.kind===3&&p.activeUntil>now;
-const gain=(p,n)=>{p.energy=Math.min(100,p.energy+n);if(p.energy>99.999999)p.energy=100};
+const gain=(p,n)=>{p.energy=Math.min(100,p.energy+n*(p.fast?5:1));if(p.energy>99.999999)p.energy=100};
 
 // Retain scoreboard entries without exposing cloaked coordinates.
 export function forViewer(state,id){
-  const masked=new Set(state.players.filter(p=>p.id!==id&&p.kind===3&&p.active).map(p=>p.id));
+  const viewer=state.players.find(p=>p.id===id);
+  const match=state.match,night=MAPS[match.map].theme==='neon';
+  const masked=new Set(state.players.filter(p=>{
+    if(!viewer||p.id===id||ally(viewer,p)||match.flags.some(f=>f.carrier===p.id)||!p.hp)return false;
+    const d=distance(viewer,p);
+    const beam=Math.cos(Math.atan2(p.y-viewer.y,p.x-viewer.x)-viewer.a)>.84;
+    return p.kind===3&&p.active||viewer.hp&&(match.storm&&d>340||night&&d>(beam?520:260));
+  }).map(p=>p.id));
   if(!masked.size)return state;
   return {...state,players:state.players.map(p=>masked.has(p.id)?
-    {id:p.id,name:p.name,kind:p.kind,bot:p.bot,kills:p.kills,deaths:p.deaths,hidden:true}:p),
+    {id:p.id,name:p.name,kind:p.kind,bot:p.bot,team:p.team,points:p.points,damage:p.damage,out:p.out,kills:p.kills,deaths:p.deaths,hidden:true}:p),
     events:state.events.filter(([type,a,b,c,d])=>!masked.has(type==='hit'?d:a)||!['heal','hit','ult','fire'].includes(type))};
 }
 
 function think(room,bot,now){
   if(now<bot.rethink) return;
-  bot.rethink=now+125+rand(85);
-  const targets=room.players.filter(t=>t!==bot&&t.hp>0&&!hidden(t,now)).sort((a,b)=>distance(a,bot)-distance(b,bot));
+  const level=room.opt.level;
+  bot.rethink=now+[245,125,65][level]+rand(85);
+  const targets=room.players.concat(room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now)).sort((a,b)=>distance(a,bot)-distance(b,bot));
   if(!targets.length){
     bot.input=idle();
     return;
   }
-  const visible=targets.find(t=>distance(t,bot)<(bot.kind===7?420:645) && (bot.kind===12||clearPath(room.map,bot,t,6,true)));
-  const enemy=visible||targets[0],d=distance(enemy,bot);
+  const visible=targets.find(t=>distance(t,bot)<Math.min(bot.kind===7?420:645,room.match.storm?340:room.map.theme==='neon'?410:645) && (bot.kind===12||clearPath(room.map,bot,t,6,true)));
+  const enemy=visible||targets[0],d=Math.max(1,distance(enemy,bot));
   const dx=enemy.x-bot.x,dy=enemy.y-bot.y;
   const error=.16*Math.sin(now*.003+bot.id*14)+.05*(Math.random()-.5);
-  const aim=Math.atan2(dy,dx)+error;
+  const aim=Math.atan2(dy,dx)+error*[1.9,1,.32][level];
   const fire=!!visible && now>=bot.ready && now>=enemy.shield;
-  if(visible&&bot.energy>=100&&enemy.shield<=now&&
+  if(room.opt.ults&&visible&&bot.energy>=100&&enemy.shield<=now&&
     (bot.kind!==6||d<225)&&(bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
-  const health=room.map.heals.find((h,i)=>bot.hp<TANKS[bot.kind].hp*.35 &&
+  const health=room.opt.heals&&room.map.heals.find((h,i)=>bot.hp<TANKS[bot.kind].hp*.35 &&
     room.healAt[i]<=now && distance(bot,h)<325);
-  if(visible && d<360 && !health){
+  const goal=room.match.goal(bot,enemy);
+  if(visible && d<360 && !health&&!goal){
     const side=Math.sin(now*.002+bot.id)>.2?.48:-.48;
     const preferred=TANKS[bot.kind].preferredDistance??205;
     const towards=d<preferred-55?-.55:d>preferred+55?.5:0;
     bot.input={x:(dx*towards-dy*side)/d,y:(dy*towards+dx*side)/d,a:aim,fire};
   } else {
-    const p=waypoint(room.map,bot,health||enemy);
+    const p=waypoint(room.map,bot,goal||health||enemy);
     const len=Math.max(distance(bot,p),1);
     bot.input={x:(p.x-bot.x)/len*.8,y:(p.y-bot.y)/len*.8,a:aim,fire};
   }
@@ -80,10 +91,11 @@ function think(room,bot,now){
 }
 
 export class Arena {
-  constructor(code,mapId,isPrivate=false) {
+  constructor(code,mapId,isPrivate=false,settings={}) {
     this.code=code;
     this.mapId=mapId;
-    this.map=MAPS[mapId];
+    this.opt=options(settings);
+    this.match=new Match(this,mapId,this.opt);
     this.private=isPrivate;
     this.players=[];
     this.bullets=[];this.zones=[];this.fields=[];
@@ -93,20 +105,22 @@ export class Arena {
   }
   get humans(){return this.players.filter(p=>!p.bot).length}
   addBots(count,now){
-    for(let i=0;i<count;i++) this.add(botNames[i],(i+1)%TANKS.length,now,true);
+    for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),(i+1)%TANKS.length,now,true);
   }
   add(name,kind,now,bot=false){
-    if(this.players.length>=MAX_PLAYERS) {
+    if(this.opt.mode==='survival'&&!bot&&this.humans>=this.opt.cap)return null;
+    if(this.players.length>=(this.opt.mode==='survival'?MAX_PLAYERS:this.opt.cap)) {
       const extra=this.players.find(p=>p.bot);
       if(!extra||bot)return null;
       this.remove(extra);
     }
-    const player={id:this.nextId++,name,kind,next:kind,kills:0,deaths:0,energy:0,bot};
+    const player={id:this.nextId++,name,kind,fast:this.opt.mode==='chaos',choice:kind,next:kind,kills:0,deaths:0,energy:0,bot};
     this.players.push(player);
-    this.spawn(player,now);
+    this.match.assign(player,now);
     return player;
   }
   remove(p){
+    this.match.drop(p,this.now||0);
     this.players=this.players.filter(o=>o!==p);
     this.bullets=this.bullets.filter(b=>b.owner!==p);
     this.zones=this.zones.filter(z=>z.owner!==p);
@@ -123,31 +137,37 @@ export class Arena {
       const i=choices[(offset+k)%choices.length],point=center(i);
       const separation=others.reduce((v,q)=>Math.min(v,distance(point,q)),680);
       if(separation<2*CELL)continue;
+      const home=p.team&&distance(point,this.match.homes[p.team-1]);
+      if((this.match.flags.length||this.match.bases.length)&&this.match.homes.some(h=>distance(h,point)<145))continue;
+      if(this.match.stage.lava.some(v=>v.x===point.x&&v.y===point.y))continue;
       const wall=i%COLS===0||i%COLS===COLS-1||i<COLS||i>=(ROWS-1)*COLS;
-      const score=separation+rand(135)-(wall?240:0)+(this.map.exits[i].length-4)*32;
+      const score=separation+rand(135)-home*1.9-(wall?240:0)+(this.map.exits[i].length-4)*32;
       if(score>best){best=score;loc=point}
     }
+    if(!loc)loc=choices.map(center).sort((a,b)=>Math.min(...others.map(q=>distance(q,b)))-Math.min(...others.map(q=>distance(q,a))))[0];
     const a=Math.atan2(ROWS*CELL/2-loc.y,COLS*CELL/2-loc.x);
     Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
       slow:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
+    this.match.balance(p,now);
   }
   select(p,kind,now){
+    if(p.out||this.match.result||['race','chaos'].includes(this.opt.mode))return false;
     if(p.hp!==0 || p.deadUntil<=now || !validTank(kind))return false;
-    p.next=kind;
+    p.next=p.choice=kind;
     return true;
   }
   control(p,msg,now){
-    if(!p.hp||![msg.x,msg.y,msg.a].every(Number.isFinite))return;
+    if(this.match.result||!p.hp||![msg.x,msg.y,msg.a].every(Number.isFinite))return;
     if(p.frozen>now)return;
-    if(msg.ult===true&&p.energy>=100)p.request=true;
+    if(this.opt.ults&&msg.ult===true&&p.energy>=100)p.request=true;
     p.updated=now;
     p.input={x:clamp(msg.x,-1,1),y:clamp(msg.y,-1,1),a:clamp(msg.a,-Math.PI,Math.PI),range:Number.isFinite(msg.range)?clamp(msg.range,0,800):350,fire:msg.fire===true};
     if(p.input.fire)p.tap=true;
   }
   activate(p,now){
     p.request=false;
-    if(p.energy<100||p.activeUntil>now)return;
-    const targets=this.players.filter(q=>q!==p&&q.hp&&!hidden(q,now))
+    if(!this.opt.ults||p.energy<100||p.activeUntil>now)return;
+    const targets=this.players.concat(this.match.bases).filter(q=>q!==p&&!ally(p,q)&&q.hp&&!hidden(q,now))
       .sort((a,b)=>distance(a,p)-distance(b,p));
     if(p.kind===5&&!targets.length)return;
     p.energy=0;
@@ -157,7 +177,7 @@ export class Arena {
     switch(p.kind){
       case 0: if(p.reload>now)p.reload=now+(p.reload-now)/2;break;
       case 1:{
-        const heal=Math.min(40,TANKS[1].hp-p.hp);
+        const heal=Math.min(40,p.maxHp-p.hp);
         p.hp+=heal;
         if(heal)this.events.push(['heal',p.id,heal,round(p.x),round(p.y)]);
         break;
@@ -178,17 +198,25 @@ export class Arena {
       x:p.x,y:p.y,vx:speed*Math.cos(a),vy:speed*Math.sin(a),
       damage:rocket?18:15,until:now+(rocket?2400:850)});
   }
-  hurt(p,owner,damage,now,x=round(p.x),y=round(p.y)){
-    if(!p.hp||p.shield>now)return;
+  hurt(p,owner,damage,now,x=round(p.x),y=round(p.y),weapon=owner.kind){
+    if(this.match.result||ally(p,owner)||!p.hp||p.shield>now)return;
+    const bonus=owner.boost?.power||0;
+    damage=Math.round(damage*(1+.18*bonus)*(owner.boss?1.35:1));
+    if(p.base){
+      owner.damage+=Math.min(p.hp,damage);p.hp=Math.max(0,p.hp-damage);
+      this.events.push(['hit',x,y,damage,p.id,owner.id]);return;
+    }
     const amount=Math.min(p.hp,p.kind===1&&p.activeUntil>now?Math.round(damage*.2):damage);
     p.hp-=amount;
-    gain(owner,amount*.2);
+    owner.damage=(owner.damage||0)+amount;
+    if(owner.id&&!owner.base)gain(owner,amount*.2);
     gain(p,amount*.1);
     this.events.push(['hit',x,y,amount,p.id,owner.id]);
     if(!p.hp){
-      owner.kills++;gain(owner,15);
-      if(p.bot)p.next=rand(TANKS.length);
-      p.deaths++;p.deadUntil=now+RESPAWN;
+      if(owner.id&&!owner.base){owner.kills++;gain(owner,15)}
+      if(p.bot&&this.opt.mode!=='race')p.next=rand(TANKS.length);
+      p.deaths++;p.deadUntil=now+this.opt.respawn;
+      this.match.kill(p,owner,now,weapon);
       p.energy/=2;p.activeUntil=0;p.rockets=0;
       p.input=idle();p.tap=p.request=false;
       this.events.push(['out',p.id,owner.id,round(p.x),round(p.y),p.name,owner.name]);
@@ -200,7 +228,7 @@ export class Arena {
     const spec=TANKS[p.kind],co=Math.cos(p.a),si=Math.sin(p.a);
     p.shield=0;
     if(!p.remaining){
-      p.reload=now+spec.reload*(p.kind===0&&p.activeUntil>now?.5:1)*(p.bot?1.32:1);
+      p.reload=now+spec.reload*(p.kind===0&&p.activeUntil>now?.5:1)*(p.bot?[1.85,1.32,1][this.opt.level]:1)*(this.opt.mode==='chaos'?.5:1);
       p.remaining=spec.burst;
       p.nextShot=now;
     }
@@ -223,7 +251,7 @@ export class Arena {
     };
     if(now>=b.until){if(b.kind===9)grenade(this,b,now);ignite();return false}
     if(b.target){
-      const t=this.players.find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
+      const t=this.players.concat(this.match.bases).find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
       if(!t)b.target=null;
       else{
         const a=rotateToward(Math.atan2(b.vy,b.vx),Math.atan2(t.y-b.y,t.x-b.x),175,dt);
@@ -248,8 +276,9 @@ export class Arena {
         ignite();this.events.push(['pop',x,y,b.kind]);
         return false;
       }
+      if(this.match.contact(b,now))return false;
       for(const p of this.players){
-        if(p.hp<=0||p===b.owner||distance(p,b)>TANKS[p.kind].radius+5)continue;
+        if(p.hp<=0||ally(p,b.owner)||p===b.owner||distance(p,b)>TANKS[p.kind].radius+5)continue;
         if(impact(this,b,p,now))return true;
         ignite();return false;
       }
@@ -257,9 +286,11 @@ export class Arena {
     return true;
   }
   tick(now,dt){
+    this.now=now;
+    if(!this.match.before(now))return;
     for(const p of this.players){
       if(p.hp===0) {
-        if(now>=p.deadUntil)this.spawn(p,now);
+        if(!p.out&&now>=p.deadUntil)this.spawn(p,now);
         continue;
       }
       if(p.frozen>now){gain(p,.5*dt);continue}
@@ -273,18 +304,18 @@ export class Arena {
       p.a=turnTurret(p.a,a,p.kind,dt*(active&&p.kind===0?1.5:1));
       if(active&&p.kind===2&&(x||y||p.driveSpeed)){
         for(const q of this.players){
-          if(q===p||!q.hp||q.shield>now||p.rammed.has(q.id))continue;
+          if(q===p||ally(p,q)||!q.hp||q.shield>now||p.rammed.has(q.id))continue;
           const dx=q.x-p.x,dy=q.y-p.y;
           if(dx*Math.cos(p.body)+dy*Math.sin(p.body)>0&&
             distance(p,q)<=TANKS[q.kind].radius+22+Math.max(1,p.driveSpeed*dt)){
-            p.rammed.add(q.id);this.hurt(q,p,35,now);
+            p.rammed.add(q.id);this.hurt(q,p,35,now,q.x,q.y,2);
           }
         }
       }
       move(this.map,p,x,y,dt,this.players,active,p.slow>now);
       while(p.rockets&&now>=p.launch){
         const id=p.targets[(6-p.rockets)%p.targets.length];
-        const target=this.players.find(q=>q.id===id&&q.hp&&!hidden(q,now));
+        const target=this.players.concat(this.match.bases).find(q=>q.id===id&&q.hp&&!hidden(q,now));
         const angle=target?Math.atan2(target.y-p.y,target.x-p.x):p.a;
         this.special(p,angle+(p.rockets%2?.32:-.32),now,target?.id);
         p.launch+=150;p.rockets--;
@@ -295,8 +326,8 @@ export class Arena {
         if(now>=p.nextShot)this.fire(p,now);
       }else if((fire||p.tap)&&now>=p.reload&&(!p.bot||Math.cos(a-p.a)>=Math.cos(.08)))this.fire(p,now);
       p.tap=false;
-      const max=TANKS[p.kind].hp;
-      if(p.hp<max) this.map.heals.forEach((h,i)=>{
+      const max=p.maxHp;
+      if(this.opt.heals&&p.hp<max) this.map.heals.forEach((h,i)=>{
         if(this.healAt[i]<=now && distance(h,p)<TANKS[p.kind].radius+12){
           const heal=Math.min(45,max-p.hp);
           p.hp+=heal;gain(p,5);
@@ -311,19 +342,22 @@ export class Arena {
       if(now<z.next||z.next>z.until)continue;
       z.next+=500;
       for(const q of this.players){
-        if(q===z.owner||!q.hp||distance(z,q)>46||q.burnUntil>z.next-500||!clearPath(this.map,z,q,1,true))continue;
-        this.hurt(q,z.owner,5,now);q.burnUntil=z.next;
+        if(q===z.owner||ally(q,z.owner)||!q.hp||distance(z,q)>46||q.burnUntil>z.next-500||!clearPath(this.map,z,q,1,true))continue;
+        this.hurt(q,z.owner,5,now,q.x,q.y,4);q.burnUntil=z.next;
       }
     }
     this.zones=this.zones.filter(z=>z.until>now);
     this.bullets=this.bullets.filter(b=>this.advance(b,now,dt));
+    this.match.after(now,dt);
+    if(this.opt.mode==='duel'&&this.players.some(p=>!p.hp)){this.bullets=[];this.fields=[];this.zones=[]}
   }
   snapshot(now){
     const left=t=>Math.max(0,Math.ceil(t-now));
-    const state={type:'state',t:round(now),heals:this.healAt.map(t=>t<=now),
+    const state={type:'state',match:this.match.state(now),t:round(now),heals:this.healAt.map(t=>this.opt.heals&&t<=now),
       players:this.players.map(p=>({id:p.id,kind:p.kind,next:p.next,name:p.name,bot:p.bot,
         x:round(p.x),y:round(p.y),a:+p.a.toFixed(3),body:+p.body.toFixed(3),
-        frozen:left(p.frozen),slow:left(p.slow),poison:!!p.venom,energy:Math.floor(p.energy),active:left(p.activeUntil),hp:p.hp,kills:p.kills,deaths:p.deaths,shield:left(p.shield),wait:left(p.deadUntil),reload:left(p.reload)})),
+        team:p.team,damage:p.damage,points:Math.floor(p.points),boss:p.boss,upgrade:p.upgrade,out:p.out,maxHp:p.maxHp,boost:p.boost,
+        frozen:left(p.frozen),slow:left(p.slow),poison:!!p.venom,energy:this.opt.ults?Math.floor(p.energy):0,active:left(p.activeUntil),hp:p.hp,kills:p.kills,deaths:p.deaths,shield:left(p.shield),wait:left(p.deadUntil),reload:left(p.reload)})),
       fields:this.fields.map(f=>[f.type,round(f.x),round(f.y),f.radius,left(f.at),left(f.until),f.owner.id]),
       zones:this.zones.map(z=>[z.x,z.y,left(z.until)]),
       bullets:this.bullets.map(b=>[b.id,round(b.x),round(b.y),b.kind,round(b.vx),round(b.vy),!!b.special]),

@@ -4,6 +4,8 @@ import { makeGround, oval, rect } from './terrain.mjs';
 import { Tracks } from './tracks.mjs';
 import { tank, label, shot, pack, shotColors } from './sprites.mjs';
 
+import {arenaMap,ally} from '../shared/modes.mjs';
+import {hud,groundFX,flags,weather} from './match-ui.mjs';
 const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'];
 const blend=(a,b,r)=>a+(b-a)*r;
 const ranking=players=>[...players].sort((a,b)=>b.kills-a.kills || a.deaths-b.deaths || a.id-b.id);
@@ -27,7 +29,7 @@ export class Battle {
   constructor(info,send){
     this.info=info;
     this.send=send;
-    this.map=MAPS[info.map];
+    this.round=info.round||1;this.map=arenaMap(info.map,info.mode);
     this.ground=makeGround(this.map);
     this.scene=scenery(this.ground);
     this.canvas=$('arena');
@@ -63,6 +65,8 @@ export class Battle {
     this.tx=setInterval(()=>this.transmit(),1000/30);
   }
   destroy(){
+    $('matchPanel').hidden=true;
+    $('matchPanel').replaceChildren();
     this.events.abort();
     cancelAnimationFrame(this.raf);
     clearInterval(this.tx);
@@ -80,13 +84,13 @@ export class Battle {
     this.zoom=Math.max(this.sw/W,this.sh/H,Math.min(this.sw/1110,this.sh/695));
     this.vw=this.sw/this.zoom;this.vh=this.sh/this.zoom;
   }
-  get active(){return !!this.me?.hp&&!$('modal').open&&!document.hidden}
+  get active(){return !!this.me?.hp&&!this.phase&&!this.state?.match.waiting&&!this.state?.match.prep&&!$('modal').open&&!document.hidden}
   release(){
     this.keys.clear();this.pressed=false;this.joys={};
     if(this.me?.hp)this.send({type:'input',a:this.aim,x:0,y:0,fire:false});
   }
   change(i){
-    if(!this.me||this.me.hp||!this.me.wait)return;
+    if(!this.me||this.me.hp||!this.me.wait||['race','chaos'].includes(this.info.mode))return;
     this.send({type:'select',kind:i});
     this.pending=i;
     mark($('change'),i);
@@ -112,7 +116,7 @@ export class Battle {
     on(window,'keyup',e=>{if(this.keys.delete(e.code))this.transmit()});
     const use=()=>{
       if(!this.active||this.me.energy<100)return;
-      if(this.me.kind===5&&!this.state.players.some(p=>p!==this.me&&p.hp)){
+      if(this.me.kind===5&&!this.state.match.bases.length&&!this.state.players.some(p=>p!==this.me&&p.hp&&!ally(this.me,p))){
         this.popup(this.me.x,this.me.y,'Нет цели','#ffdf52');return;
       }
       this.send({...this.input(),ult:true});
@@ -196,7 +200,7 @@ export class Battle {
       Object.assign(b,{tx:x,ty:y,k,vx,vy,special});
       this.bullets.set(id,b);
     }
-    if(!prior||(!prior.hp&&me.hp)){
+    if(!prior||prior.kind!==me.kind||(!prior.hp&&me.hp)){
       this.aim=me.a;
       this.follow(me);
       this.pending=null;
@@ -205,8 +209,7 @@ export class Battle {
       $('myTank').textContent=TANKS[me.kind].name;
       if(prior){
         sound('up');
-        save('kind',me.kind);
-        showTank(me.kind);
+        if(!['race','chaos'].includes(state.match.mode)){save('kind',me.kind);showTank(me.kind)}
       }
     }
     if(!me.hp){
@@ -227,13 +230,13 @@ export class Battle {
     button.classList.toggle('ready',ready);
     $('ultValue').textContent=me.active?(me.active/1000).toFixed(1)+' с':ready?'ПКМ':me.energy+'%';
     $('ultBar').style.width=(me.active?100*me.active/u.ms:me.energy)+'%';
-    const ratio=me.hp/TANKS[me.kind].hp;
-    $('hp').textContent=me.hp+' / '+TANKS[me.kind].hp;
+    const ratio=me.hp/me.maxHp;
+    $('hp').textContent=me.hp+' / '+me.maxHp;
     $('hpBar').style.width=ratio*100+'%';
     $('hpBar').style.background=ratio<.3?'#ff544a':ratio<.55?'#ffb229':'';
     $('kills').textContent=me.kills;
     $('count').textContent=state.players.length;
-    $('solo').hidden=state.players.length!==1;
+    hud(this);
     if($('modal').open&&!$('scores').hidden)this.scores();
     for(const event of state.events)this.effect(event);
     this.minimap();
@@ -241,11 +244,12 @@ export class Battle {
   scores(){
     if(!this.state)return;
     const t=$('table');
-    t.innerHTML='<div class="score"><span></span><span>Игрок</span><span>Очки</span><span>Потери</span></div>';
+    t.innerHTML='<div class="score"><span></span><span>Игрок</span><span>Фраги</span><span>Смерти</span><span>Урон</span></div>';
     for(const p of ranking(this.state.players)){
       const row=document.createElement('div');
       row.className='score'+(p===this.me?' self':'');
-      row.innerHTML='<img alt="" src="'+art(p.kind)+'"><span></span><span>'+p.kills+'</span><span>'+p.deaths+'</span>';
+      row.innerHTML='<img alt="" src="'+art(p.kind)+'"><span></span><span>'+p.kills+'</span><span>'+p.deaths+'</span><span>'+p.damage+'</span>';
+      if(p.team)row.style.color=p.team===1?'#78d5ff':'#ff8174';
       row.children[1].textContent=p.name+(p.bot?' · бот':'');
       t.append(row);
     }
@@ -258,13 +262,14 @@ export class Battle {
   minimap(){
     const c=this.mini;
     c.drawImage(this.radar,0,0);
+    c.save();c.scale(.2,.2);groundFX(c,this.state.match,0,true);flags(c,this.state.match);c.restore();
     const left=Math.max(0,this.cam.x),top=Math.max(0,this.cam.y);
     c.strokeStyle='#fff9';c.lineWidth=2;
     c.strokeRect(left/5,top/5,(Math.min(W,this.cam.x+this.vw)-left)/5,(Math.min(H,this.cam.y+this.vh)-top)/5);
     for(const p of this.state.players){
       if(!p.hp)continue;
       const me=p===this.me,r=me?8:6;
-      oval(c,p.x/5,p.y/5,r,r,me?'#b4ff49':'#ff543b',me?'#fff':'#2c1828',2.2);
+      oval(c,p.x/5,p.y/5,r,r,me?'#b4ff49':p.team===1?'#48baff':'#ff543b',me?'#fff':'#2c1828',2.2);
     }
   }
   burst(x,y,n,speed,color,duration){
@@ -348,7 +353,9 @@ export class Battle {
     this.last=now;
     const me=this.me,age=Math.max(0,now-this.rx),c=this.ctx;
     const own=this.views.get(me.id);
-    this.follow(own);
+    const m=this.state.match;
+    const focus=me.out?([...this.views.values()].find(v=>v.hp&&ally(me,v.target))||[...this.views.values()].find(v=>v.hp)||own):own;
+    this.follow(focus);
     for(const q of this.views.values()){
       if(!q.hp)continue;
       const d=q.target;
@@ -362,7 +369,7 @@ export class Battle {
       q.kick=Math.max(0,q.kick-dt*5.5);
       q.flash=Math.max(0,q.flash-dt*6);
     }
-    this.follow(own);
+    this.follow(focus);
     const shake=()=>this.reduced?0:(Math.random()-.5)*this.kick;
     this.kick=Math.max(0,this.kick-17*dt);
     const sc=this.zoom*this.dpr;
@@ -370,6 +377,7 @@ export class Battle {
     c.lineCap='round';c.lineJoin='round';
     c.drawImage(this.scene,-border,-border);
     this.tracks.draw(c,now);
+    groundFX(c,m,now);
     for(const [type,x,y,r,delay,left,id] of this.state.fields){
       c.save();
       const friendly=id===me.id,color=friendly?'#75ffbf':'#ff5239';
@@ -440,6 +448,8 @@ export class Battle {
             p.y-23*Math.sin(p.body)+s*Math.cos(p.body),1,35,color,.33);
         }
       }
+      if(p.target.team)oval(c,p.x,p.y,37,37,'#0000',p.target.team===1?'#32baff':'#ff413c',5);
+      if(p.target.boss){c.translate(p.x,p.y);c.scale(1.55,1.55);c.translate(-p.x,-p.y)}
       tank(c,p,now,p===own);
       const status=p.target;
       if(status.frozen){
@@ -467,16 +477,18 @@ export class Battle {
       c.restore();
     }
     this.particles(c,dt);
+    weather(c,m,focus,this.reduced?0:now);
+    flags(c,m);
     c.setTransform(this.dpr,0,0,this.dpr,0,0);
     for(const joy of Object.values(this.joys)){
       oval(c,joy.x,joy.y,48,48,'#1832544d','#ffffffac',2);
       oval(c,joy.x+joy.dx*46,joy.y+joy.dy*46,20,20,'#ffffff90','#fff');
     }
-    $('charge').style.width=clamp(1-(me.reload-age)/(TANKS[me.kind].reload*(me.active&&me.kind===0?.5:1)),0,1)*100+'%';
+    $('charge').style.width=clamp(1-(me.reload-age)/(TANKS[me.kind].reload*(m.mode==='chaos'?.5:1)*(me.active&&me.kind===0?.5:1)),0,1)*100+'%';
     if(!me.hp){
-      const left=clamp(me.wait-age,0,RESPAWN);
+      const left=clamp(me.wait-age,0,m.opt.respawn);
       $('timer').textContent=Math.max(1,Math.ceil(left/1000));
-      $('timebar').style.width=(left/RESPAWN*100)+'%';
+      $('timebar').style.width=(left/m.opt.respawn*100)+'%';
     }
   }
 }
