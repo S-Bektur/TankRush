@@ -1,0 +1,42 @@
+// Only included in the downloadable practice build. The same rules, renderer,
+// bot controller and respawn logic run locally without opening a network socket.
+import { Arena } from '../server/arena.mjs';
+import { $ } from '../client/ui.mjs';
+
+export class Practice {
+  constructor(){
+    this.readyState=1;
+    queueMicrotask(()=>{
+      this.onopen();
+      $('connection').className='on';
+      $('connection').lastElementChild.textContent='Тренировка';
+      $('connection').title='Локальная игра с ботами';
+    });
+  }
+  deliver(message){this.onmessage({data:JSON.stringify(message)})}
+  send(packet){
+    const m=JSON.parse(packet);
+    const now=performance.now();
+    if(m.type==='create'){
+      const room=this.room=new Arena('Тренировка',m.map);
+      this.player=room.add(m.name,m.kind,now);
+      room.addBots(m.bots,now);
+      this.deliver({type:'joined',map:m.map,code:room.code,id:this.player.id});
+      let last=now;
+      this.timer=setInterval(()=>{
+        const current=performance.now();
+        room.tick(current,Math.min((current-last)/1000,.04));
+        last=current;
+        this.deliver(room.snapshot(current));
+      },1000/60);
+      return;
+    }
+    if(!this.room)return;
+    if(m.type==='input')this.room.control(this.player,m,now);
+    if(m.type==='select')this.room.select(this.player,m.kind,now);
+    if(m.type==='leave'){
+      clearInterval(this.timer);
+      this.player=this.room=null;
+    }
+  }
+}

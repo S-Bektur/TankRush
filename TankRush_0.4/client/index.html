@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1c37">
+<meta name="game-server" content="">
+<title>Tank Rush — Танковая арена</title>
+<link rel="icon" href="art/icon.svg">
+<link rel="preload" as="image" href="art/canyon.webp">
+<link rel="preload" as="image" href="art/0.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="menu">
+    <div class="garage">
+      <header class="tools">
+        <span id="connection" title="Соединение с игровым сервером"><i></i><span>Подключение</span></span>
+        <button id="sound" class="square" aria-label="Звук" title="Звук" data-icon="volume"></button>
+        <button id="help" class="square" aria-label="Как играть" title="Как играть" data-icon="help"></button>
+        <button id="full" class="square" aria-label="На весь экран" title="На весь экран" data-icon="expand"></button>
+      </header>
+      <section class="exhibit" aria-label="Гараж">
+        <h1><img src="art/logo.svg" alt="Tank Rush"></h1>
+        <div class="model">
+          <div id="platform"></div>
+          <img id="hero" src="art/0.webp" alt="Шторм" draggable="false">
+        </div>
+        <div class="choices" id="tanks" role="group" aria-label="Выберите танк"></div>
+      </section>
+      <section id="panel" class="panel" aria-label="Выбор танка и комнаты">
+        <div class="heading">
+          <h2 id="tankName" aria-live="polite">Шторм</h2><span class="role" id="role">Средний</span>
+        </div>
+        <div id="stats"></div>
+        <div id="mobility">
+          <span>Поворот корпуса<b id="hullRate"></b></span>
+          <span>Разгон<b id="accelTime"></b></span>
+          <span>Торможение<b id="brakeTime"></b></span>
+        </div>
+        <div class="field">
+          <span class="symbol" data-icon="user"></span>
+          <input id="nick" type="text" maxlength="16" placeholder="Ваш ник" aria-label="Ваш ник" spellcheck="false" autocomplete="nickname">
+          <button id="shuffle" aria-label="Случайный ник" title="Случайный ник" data-icon="dice"></button>
+        </div>
+        <button class="action primary" id="createRoom"><span data-icon="plus"></span>Создать комнату</button>
+        <button class="action secondary" id="joinRoom"><span data-icon="login"></span>Войти в комнату</button>
+      </section>
+    </div>
+  </main>
+  <section id="game" hidden aria-label="Поле боя">
+    <canvas id="arena"></canvas>
+    <div class="hud">
+      <div class="gameTop">
+        <button id="invite" class="hudBox" title="Скопировать ссылку на комнату">
+          <span class="place"><span id="mapTitle"></span><b id="code"></b></span>
+          <span data-icon="copy"></span>
+        </button>
+        <div class="topRight">
+          <button class="hudBox" id="rank" title="Счёт (Tab)"><span data-icon="cup"></span><span id="kills">0</span><i></i><span data-icon="people"></span><span id="count">1</span></button>
+          <button class="square" id="options" title="Меню (Esc)" aria-label="Меню игры" data-icon="menu"></button>
+        </div>
+      </div>
+      <div id="feed"></div>
+      <div class="hudBox" id="health">
+        <img alt="" id="portrait" src="art/0.webp">
+        <div class="gauges">
+          <div class="statusLine"><b id="myTank"></b><span id="hp"></span></div>
+          <div class="tube"><i id="hpBar"></i></div>
+          <div class="tube reload"><i id="charge"></i></div>
+        </div>
+      </div>
+      <canvas id="radar" width="368" height="240" aria-label="Мини-карта"></canvas>
+      <div id="solo" class="hudBox" hidden>Пригласите друга по коду комнаты</div>
+    </div>
+    <div id="death" hidden>
+      <section class="panel">
+        <h2>Возрождение через <span id="timer">5</span></h2>
+        <div class="tube"><i id="timebar"></i></div>
+        <p>Выберите танк для следующей жизни</p>
+        <div id="change" class="choices" role="group" aria-label="Сменить танк"></div>
+      </section>
+    </div>
+  </section>
+  <dialog id="modal" class="panel">
+    <div class="dialogTop"><h2 id="dialogTitle"></h2><button class="square close" id="close" data-icon="close" title="Закрыть" aria-label="Закрыть"></button></div>
+    <form id="create" hidden>
+      <div class="maps" id="maps" role="group" aria-label="Выберите карту"></div>
+      <div class="row botRow"><label for="bots">Боты</label><div class="stepper"><button type="button" id="minus" aria-label="Убрать бота" data-icon="minus"></button><output id="bots">3</output><button type="button" id="plus" aria-label="Добавить бота" data-icon="plus"></button></div></div>
+      <label class="row private">Вход только по коду<input type="checkbox" id="private"><span class="toggle"></span></label>
+      <button type="submit" class="action primary"><span data-icon="play"></span>Начать бой</button>
+    </form>
+    <form id="join" hidden>
+      <div class="codeRow">
+        <div class="field"><span data-icon="hash"></span><input id="joinCode" placeholder="Код комнаты" maxlength="5" aria-label="Код комнаты" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <button type="submit" class="action primary">Войти</button>
+      </div>
+      <h3>Открытые комнаты</h3>
+      <div id="rooms"></div>
+    </form>
+    <section id="guide" hidden>
+      <div class="how">
+        <div class="row"><span>Движение</span><b>W A S D &nbsp; / &nbsp; Стрелки</b></div>
+        <div class="row"><span>Прицел</span><b>Мышь</b></div>
+        <div class="row"><span>Выстрел</span><b>ЛКМ &nbsp; / &nbsp; Пробел</b></div>
+        <div class="row"><span>Счёт &nbsp; / &nbsp; Меню</span><b>Tab &nbsp; / &nbsp; Esc</b></div>
+      </div>
+      <p>Удерживайте направление, чтобы разогнаться. Отпустите управление, чтобы затормозить. На телефоне ведите пальцем по левой половине экрана для движения, по правой — для прицеливания и стрельбы.</p>
+      <p>Каждый сам за себя. За уничтоженный танк даётся 1 очко. Аптечка возвращает до 45 единиц брони. Во время возрождения есть 5 секунд на смену танка. Нажмите на карточку или клавишу от 1 до 6.</p>
+      <p>«Шершень» выпускает три снаряда по 14 урона за одно нажатие. Ведите прицел за целью до конца очереди.</p>
+      <p>«Вулкан» выпускает веером три огненных снаряда по 18 урона. Урон за весь залп достигает 54, если все три попадают в одну цель.</p>
+      <p>Нажмите на код комнаты в бою, чтобы скопировать приглашение. В комнате до 8 игроков. Если все места заняты, новый игрок заменит бота.</p>
+    </section>
+    <section id="pause" hidden>
+      <p id="pauseText"></p>
+      <button class="action primary" id="resume"><span data-icon="play"></span>Вернуться в бой</button>
+      <button class="action secondary" id="battleSound"></button>
+      <button class="action secondary" id="leave"><span data-icon="exit"></span>Выйти из комнаты</button>
+    </section>
+    <section id="scores" hidden>
+      <div id="table"></div>
+    </section>
+    <div id="error" role="alert" hidden></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="main.mjs"></script>
+</body>
+</html>
