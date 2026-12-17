@@ -9,7 +9,7 @@ export const ULTS=[
 ];
 export const TANKS = [
   {name:'Шторм', hullRate:180, accelTime:0.55, brakeTime:0.3, turretSpeed:240, role:'Средний', hp:135, speed:218, damage:28, reload:525, velocity:655, radius:25, color:'#44baff'},
-  {name:'Титан', hullRate:100, accelTime:0.95, brakeTime:0.55, turretSpeed:120, role:'Тяжёлый', hp:205, speed:152, damage:80, reload:915, velocity:555, radius:29, color:'#ff6757',
+  {name:'Титан', hullRate:100, accelTime:0.95, brakeTime:0.55, turretSpeed:120, role:'Тяжёлый', hp:205, speed:152, damage:80, reload:915, velocity:1200, radius:29, color:'#ff6757',
     volley:[[-10,0],[10,0]]},
   {name:'Искра', hullRate:270, accelTime:0.32, brakeTime:0.16, turretSpeed:360, role:'Лёгкий', hp:95, speed:302, damage:15, reload:288, velocity:605, radius:22, color:'#b6f442'},
   {name:'Фантом', hullRate:145, accelTime:0.65, brakeTime:0.35, turretSpeed:180, role:'Плазма', hp:110, speed:188, damage:58, reload:1090, velocity:905, radius:24, color:'#ce8bff'},
