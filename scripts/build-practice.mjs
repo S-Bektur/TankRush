@@ -8,7 +8,7 @@ const url=file=>'data:image/'+(file.endsWith('.svg')?'svg+xml':'webp')+';base64,
 const assets=s=>s.replace(/art\/(icon\.svg|logo\.svg|canyon\.webp|0\.webp)/g,link=>url(link));
 const inline=(s)=>'data:text/javascript;base64,'+Buffer.from(s,'utf8').toString('base64');
 const imports={};
-for(const file of ['shared/rules.mjs','server/arena.mjs','client/terrain.mjs','client/sprites.mjs',
+for(const file of ['shared/rules.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
     'client/tracks.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
   let source=read(file);
   if(file==='client/ui.mjs'){

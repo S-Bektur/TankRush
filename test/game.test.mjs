@@ -79,15 +79,15 @@ test('Volcano fires three independent pellets, with a single shared cooldown',()
   const [a,b,c]=room.bullets;
   assert.ok(a.vy<0&&b.vy===0&&c.vy>0);
   assert.equal(-a.vy,c.vy);
-  assert.ok(room.bullets.every(v=>v.damage===18&&v.kind===4));
+  assert.ok(room.bullets.every(v=>v.damage===30&&v.kind===4));
   room.control(p,{x:0,y:0,a:0,fire:true},750);
   room.tick(750,.01);
   assert.equal(room.bullets.length,3);
   room.tick(765,.015);
   assert.equal(room.bullets.length,6);
 });
-test('Volcano volley deals 54 up close and 18 at a distance on the same line',()=>{
-  for(const [range,total] of [[115,54],[310,18]]){
+test('Volcano volley deals 90 up close and 30 at a distance on the same line',()=>{
+  for(const [range,total] of [[115,90],[310,30]]){
     const room=new Arena('VULC2',0);
     const p=room.add('Volcano',4,0),q=room.add('Target',0,0);
     Object.assign(p,{a:0,x:180,y:66});
@@ -95,7 +95,7 @@ test('Volcano volley deals 54 up close and 18 at a distance on the same line',()
     room.control(p,{x:0,y:0,a:0,fire:true},100);
     for(let t=100;t<760;t+=10)room.tick(t,.01);
     assert.equal(q.hp,TANKS[0].hp-total);
-    assert.equal(room.events.filter(e=>e[0]==='hit').length,total/18);
+    assert.equal(room.events.filter(e=>e[0]==='hit').length,total/30);
   }
 });
 test('A fourth bot uses Volcano and it can be chosen during the respawn interval',()=>{
@@ -490,19 +490,19 @@ test('charge is server-owned, halved on death and retained on tank change',()=>{
   room.select(p,5,201);room.tick(5200,.01);
   assert.equal(p.kind,5);assert.equal(p.energy,30);
 });
-test('storm doubles fire and increases turret speed for six seconds',()=>{
+test('storm doubles fire and increases turret speed for fifteen seconds',()=>{
   const {room,p,use}=duel(0);
   use(100,{a:1,fire:true});
   assert.equal(p.energy,0);
   assert.equal(p.reload,362.5);
   assert.ok(Math.abs(p.a-Math.PI*.02)<1e-6);
-  assert.equal(room.snapshot(6100).players[0].active,0);
+  assert.equal(room.snapshot(15100).players[0].active,0);
 });
 test('fortress restores health and limits damage until expiration',()=>{
   const {room,p,q,use}=duel(1);
   p.hp=140;use();assert.equal(p.hp,180);
   room.hurt(p,q,50,500);assert.equal(p.hp,170);
-  room.hurt(p,q,50,5100);assert.equal(p.hp,120);
+  room.hurt(p,q,50,15100);assert.equal(p.hp,120);
 });
 test('turbo rams each opponent once',()=>{
   const {room,p,q,use}=duel(2);
@@ -537,4 +537,66 @@ test('hornet keeps charge without a target, then launches six guided missiles',(
   assert.equal(room.bullets.length,6);
   assert.ok(room.bullets.every(b=>b.damage===18&&b.target===t.id));
   assert.equal(p.rockets,0);
+});
+
+test('Glacier slow, freeze, thaw and spawn immunity',()=>{
+  const {room,p,q,use}=duel(6);
+  q.x=190;room.fire(p,1);room.tick(90,.10);
+  assert.equal(q.hp,174);assert.equal(q.slow,2090);
+  use();assert.equal(q.frozen,3100);
+  room.control(q,{x:1,y:0,a:0,fire:true},300);room.tick(300,.02);
+  assert.equal(q.x,190);assert.equal(q.reload,0);
+  room.control(q,{x:1,y:0,a:0,fire:true},3101);room.tick(3101,.02);
+  assert.ok(q.x>190&&q.reload>3101);
+  room.spawn(q,4000);assert.equal(q.slow,0);assert.equal(q.frozen,0);
+  q.x=190;q.y=40;p.energy=100;room.activate(p,4100);assert.equal(q.frozen,0);
+});
+test('Zeus chains to three, then storm selects nearest',()=>{
+  const {room,p,q,use}=duel(7);q.x=210;
+  for(const x of [320,430,540])Object.assign(room.add('extra',0,0),{x,y:40,shield:0});
+  room.fire(p,1);assert.equal(room.events.filter(e=>e[0]==='arc').length,3);
+  assert.equal(room.players[4].hp,135);use();assert.equal(q.hp,162);
+  room.tick(1100,.01);assert.equal(q.hp,145);
+});
+test('Reaper drains actual damage with and without ultimate',()=>{
+  const {room,p,q,use}=duel(8);q.x=180;p.hp=50;
+  room.fire(p,0);room.tick(75,.075);assert.equal(p.hp,56);assert.equal(q.hp,181);
+  use();room.fire(p,101);room.tick(180,.079);assert.equal(q.hp,147);assert.equal(p.hp,82);
+});
+test('Sapper splash hits multiple players, mines arm and expire',()=>{
+  const {room,p,q,use}=duel(9);
+  Object.assign(p,{x:900,y:600});Object.assign(q,{x:1000,y:600});
+  const t=room.add('third',0,0);Object.assign(t,{x:1020,y:640,shield:0});
+  room.fire(p,0);room.tick(99,.18);assert.equal(q.hp,159);assert.equal(t.hp,89);
+  use();assert.equal(room.fields.length,12);
+  const m=room.fields[0];q.x=m.x;q.y=m.y;
+  room.tick(700,.01);assert.equal(q.hp,159);
+  room.tick(810,.01);assert.equal(q.hp,114);
+  room.tick(25200,.01);assert.equal(room.fields.length,0);
+});
+test('Mirror bounces twice and transfers projectile ownership',()=>{
+  const {room,p,q,use}=duel(10);p.a=-Math.PI/2;room.fire(p,0);
+  const b=room.bullets[0];room.advance(b,80,.08);assert.ok(b.vy>0);assert.equal(b.bounces,1);
+  b.vy=-650;b.y=8;room.advance(b,100,.01);assert.equal(b.bounces,0);
+  b.vy=-650;b.y=8;assert.equal(room.advance(b,110,.01),false);
+  room.bullets=[];q.x=200;q.a=Math.PI;use();room.fire(q,101);room.tick(180,.079);
+  assert.ok(room.bullets.every(s=>s.owner===p&&s.vx>0));
+  room.tick(240,.06);assert.equal(q.hp,125);assert.equal(p.hp,165);
+});
+test('Chimera poison ticks four times and gas does not stack',()=>{
+  const {room,p,q,use}=duel(11);q.x=180;
+  room.fire(p,1);room.tick(100,.1);
+  for(let i=1;i<=4;i++)room.tick(100+i*1000,.01);
+  assert.equal(q.hp,166);assert.equal(q.venom,null);
+  q.x=157;p.energy=100;room.activate(p,5000);room.tick(5000,.01);room.tick(5250,.01);
+  assert.equal(q.hp,158);assert.equal(p.hp,145);
+});
+test('Goliath fires past obstacles, clamps range and drops fifteen shells',()=>{
+  const {room,p,q}=duel(12);p.y=q.y=200;q.x=470;
+  room.control(p,{a:0,x:0,y:0,range:370,fire:true},10);room.tick(10,.01);
+  assert.equal(room.fields[0].x,470);assert.equal(room.bullets.length,0);
+  room.tick(809,.01);assert.equal(q.hp,205);room.tick(810,.01);assert.equal(q.hp,130);
+  p.energy=100;room.control(p,{x:0,y:0,a:0,range:99999,ult:true},900);room.tick(900,.01);
+  assert.equal(room.fields.length,15);assert.equal(room.fields[0].x,900);
+  room.remove(p);assert.equal(room.fields.length,0);
 });

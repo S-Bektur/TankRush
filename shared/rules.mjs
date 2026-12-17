@@ -1,11 +1,18 @@
 // Rules and geometry are shared. Only the server advances the simulation.
 export const ULTS=[
-  {name:'Перегрузка',icon:'ϟ',ms:15000,speed:1.3,info:'Удвоенная скорострельность, +30% к скорости и +50% к повороту башни на 6 с.'},
-  {name:'Крепость',icon:'⬡',ms:15000,speed:.6,info:'+40 здоровья, на 5 с урон снижен на 80%, скорость — на 40%.'},
-  {name:'Форсаж',icon:'»',ms:10000,speed:1.8,info:'На 5 с скорость +80%, разгон ×3, поворот +70%. Таран наносит 35 урона каждому врагу один раз.'},
-  {name:'Призрак',icon:'◐',ms:15000,speed:1.25,info:'Невидимость и +25% к скорости на 5 с. Выстрел наносит двойной урон и снимает маскировку.'},
+  {name:'Перегрузка',icon:'ϟ',ms:15000,speed:1.3,info:'Удвоенная скорострельность, +30% к скорости и +50% к повороту башни на 15 с.'},
+  {name:'Крепость',icon:'⬡',ms:15000,speed:.6,info:'+40 здоровья, на 15 с урон снижен на 80%, скорость — на 40%.'},
+  {name:'Форсаж',icon:'»',ms:10000,speed:1.8,info:'На 10 с скорость +80%, разгон ×3, поворот +70%. Таран наносит 35 урона каждому врагу один раз.'},
+  {name:'Призрак',icon:'◐',ms:15000,speed:1.25,info:'Невидимость и +25% к скорости на 15 с. Выстрел наносит двойной урон и снимает маскировку.'},
   {name:'Огненный шторм',icon:'✹',ms:5000,info:'12 огненных шаров по 15 урона. Огонь наносит 10 урона в секунду в течение 4 с.'},
-  {name:'Ракетный рой',icon:'✦',ms:2000,info:'6 самонаводящихся ракет по 18 урона. От них можно уйти за укрытие.'}
+  {name:'Ракетный рой',icon:'✦',ms:2000,info:'6 самонаводящихся ракет по 18 урона. От них можно уйти за укрытие.'},
+  {name:'Абсолютный ноль',icon:'❄',ms:3000,info:'Снаряды замедляют на 30%. Ульта замораживает врагов в радиусе 235 на 3 с.'},
+  {name:'Гроза',icon:'ϟ',ms:8000,info:'Разряд бьёт до трёх целей. Ульта автоматически поражает ближайшего врага каждую секунду в течение 8 с.'},
+  {name:'Жажда крови',icon:'♦',ms:10000,info:'Возвращает 25% урона в виде здоровья. На 10 с вампиризм растёт до 75%, урон — на 40%.'},
+  {name:'Минное поле',icon:'✹',ms:0,info:'Гранаты бьют по площади. Ульта рассыпает 12 мин по 45 урона на 25 с.'},
+  {name:'Отражение',icon:'◇',ms:7000,info:'Снаряды дважды отскакивают от стен. На 7 с возвращает входящие снаряды отправителю.'},
+  {name:'Заражение',icon:'☣',ms:10000,info:'Снаряды отравляют на 4 с. В течение 10 с танк оставляет за собой облака яда.'},
+  {name:'Бомбардировка',icon:'⌖',ms:3000,info:'Стреляет через стены в точку прицела. Ульта вызывает 15 ударов вокруг неё.'}
 ];
 export const TANKS = [
   {name:'Шторм', hullRate:180, accelTime:0.55, brakeTime:0.3, turretSpeed:240, role:'Средний', hp:135, speed:218, damage:28, reload:525, velocity:655, radius:25, color:'#44baff'},
@@ -16,7 +23,14 @@ export const TANKS = [
   {name:'Вулкан', hullRate:160, accelTime:0.75, brakeTime:0.2, turretSpeed:210, role:'Залп веером', hp:155, speed:200, damage:90, reload:760, velocity:575, radius:26, color:'#ffad42',
     volley:[[-8,-.145],[0,0],[8,.145]], preferredDistance:125},
   {name:'Шершень', hullRate:225, accelTime:0.42, brakeTime:0.22, turretSpeed:300, role:'Очередь', hp:115, speed:262, damage:42, reload:840, velocity:735, radius:23, color:'#ffda26',
-    burst:3, burstGap:110, preferredDistance:270}
+    burst:3, burstGap:110, preferredDistance:270},
+  {name:'Ледник',role:'Криопушка',hp:160,speed:185,damage:31,reload:810,velocity:580,radius:27,hullRate:132,accelTime:.72,brakeTime:.38,turretSpeed:165,color:'#90edff'},
+  {name:'Зевс',role:'Цепной разряд',hp:125,speed:225,damage:26,reload:700,velocity:840,radius:24,hullRate:195,accelTime:.47,brakeTime:.26,turretSpeed:285,color:'#68aaff'},
+  {name:'Жнец',role:'Вампир',hp:120,speed:240,damage:24,reload:610,velocity:710,radius:23,hullRate:208,accelTime:.46,brakeTime:.23,turretSpeed:265,color:'#ff5476'},
+  {name:'Сапёр',role:'Гранатомёт',hp:175,speed:190,damage:46,reload:1010,velocity:430,radius:27,hullRate:136,accelTime:.74,brakeTime:.38,turretSpeed:155,color:'#cfda69'},
+  {name:'Зеркало',role:'Рикошет',hp:165,speed:195,damage:29,reload:720,velocity:650,radius:25,hullRate:157,accelTime:.66,brakeTime:.33,turretSpeed:230,color:'#5fffe3'},
+  {name:'Химера',role:'Яд',hp:145,speed:210,damage:19,reload:660,velocity:605,radius:25,hullRate:172,accelTime:.59,brakeTime:.29,turretSpeed:250,color:'#98ff33'},
+  {name:'Голиаф',role:'Артиллерия',hp:190,speed:135,damage:75,reload:1750,velocity:0,radius:30,hullRate:87,accelTime:1.1,brakeTime:.63,turretSpeed:95,color:'#ffac71',preferredDistance:430}
 ].map(spec=>({volley:[[0,0]],burst:1,burstGap:0,...spec}));
 export const CELL=80, COLS=23, ROWS=15, W=COLS*CELL, H=ROWS*CELL;
 export const RESPAWN=5000, SHIELD=2000, MAX_PLAYERS=8;
@@ -94,7 +108,7 @@ export function touches(map,x,y,r,projectile=false) {
 }
 
 // Steering sets a heading. Speed is measured along the hull, never sideways.
-export function move(map, player, x, y, dt, others, boosted=false) {
+export function move(map, player, x, y, dt, others, boosted=false, slowed=false) {
   const {radius,speed,hullRate,accelTime,brakeTime}=TANKS[player.kind];
   const boost=boosted?ULTS[player.kind]:null;
   const turbo=boosted&&player.kind===2;
@@ -105,7 +119,7 @@ export function move(map, player, x, y, dt, others, boosted=false) {
     player.body=rotateToward(player.body,heading,hullRate,dt*(turbo?1.7:1));
     // Slow down in tight turns and brake before driving in the opposite direction.
     const alignment=Math.max(0,Math.cos(heading-player.body));
-    target=speed*(boost?.speed??1)*throttle*alignment*alignment;
+    target=speed*(slowed?.7:1)*(boost?.speed??1)*throttle*alignment*alignment;
   }
   const before=player.driveSpeed;
   if(!before&&!target)return;

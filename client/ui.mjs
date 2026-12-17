@@ -31,8 +31,8 @@ export const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="curren
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 export const tick='<span class="tick">'+icon('check')+'</span>';
 export const art=i=>'art/'+i+'.webp';
-const tones=['#1555bb','#ad1934','#34792b','#6016ab','#b43b10','#76510c'];
-export const tankShortcut=code=>/^Digit[1-9]$/.test(code)?Number(code.at(-1))-1:-1;
+const tones=['#1555bb','#ad1934','#34792b','#6016ab','#b43b10','#76510c','#2e7bb0','#283dcc','#932144','#566f29','#207687','#477b12','#694332'];
+export const tankShortcut=code=>['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','Backspace'].indexOf(code);
 export function tankButtons(root,onPick){
   root.innerHTML=TANKS.map((tank,i)=>'<button type="button" class="choice" style="--glow:'+tank.color+';--dark:'+tones[i]+'" data-kind="'+i+'" title="'+tank.name+' · '+tank.role+'"><span class="burst"></span><img src="'+art(i)+'" alt=""><b>'+tank.name+'</b>'+tick+'</button>').join('');
   [...root.children].forEach((btn,i)=>btn.onclick=()=>onPick(i));
@@ -63,7 +63,7 @@ export function showTank(i){
   hero.classList.add('pop');
   const stats=[
     ['shield','Броня',t.hp,205,'#46baff','ед.'],
-    ['power','Урон',t.damage,58,'#ff664b',t.burst>1?'ед. за очередь':'ед. за выстрел'],
+    ['power','Урон',t.damage,90,'#ff664b',t.burst>1?'ед. за очередь':'ед. за выстрел'],
     ['speed','Скорость',t.speed,302,'#9ce83b','ед. в секунду'],
     ['reload','Темп огня',Math.round(60000/t.reload),209,'#ffce33',t.burst>1?'очередей в минуту':'выстрелов в минуту'],
       ['turret','Башня',t.turretSpeed,360,'#ce9bff','градусов в секунду']

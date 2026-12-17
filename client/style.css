@@ -303,3 +303,32 @@ p,#error{font:normal 1.01rem/1.47 var(--text);color:#c8dcf8;margin:1rem 0 0}
   @keyframes charged{to{filter:brightness(1.6);box-shadow:0 0 .23rem var(--power)}}
 }
 @media(pointer:coarse){#ultimate{min-height:42px}#ultimate .ultLine{font-size:.9rem}}
+
+.choices{display:flex;flex-wrap:wrap;justify-content:center;gap:.56rem}
+.choices .choice{width:calc((100% - 3.36rem)/7);height:5.35rem;padding-bottom:.32rem}
+.choices .choice b{font-size:.76rem;letter-spacing:0}
+.choices .choice[data-kind="5"] b{font-size:.67rem}
+.choices .choice img{object-fit:contain;top:.14rem;height:72%;width:94%}
+.choices .choice .burst{inset:.17rem .18rem 1.4rem}
+.exhibit .choices{bottom:1.3rem}
+.model{bottom:13.6rem}
+#skillInfo{min-height:3.28rem}
+#death .panel{max-height:98dvh;overflow:auto}
+@media(max-aspect-ratio:117/100), (max-width:879px) and (min-height:569px){
+  .exhibit{height:35.5rem}.model{bottom:14.8rem}
+  .exhibit .choices{bottom:.1rem}
+  .choices{gap:.42rem}
+  .choices .choice{width:calc((100% - 1.68rem)/5);height:4.38rem}
+  .choices .choice b{font-size:min(.76rem,2.85cqw)}
+  .choices .choice[data-kind="5"] b{font-size:min(.7rem,2.55cqw)}
+  .choices .choice img{height:67%}
+}
+@media(min-width:580px) and (max-aspect-ratio:117/100){
+  .exhibit{height:39rem}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #death .panel{padding:.65rem 1.2rem}#death .choice{height:4.3rem}
+  #death p{margin:.45rem 0}
+}
+
+#hero,#portrait,.score img{object-fit:contain}

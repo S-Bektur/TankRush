@@ -1,6 +1,8 @@
 import { ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
   center, cellOf, distance, clamp, touches, move, validTank, turnTurret } from '../shared/rules.mjs';
 
+import {cast,launch,pulse,fields,impact,grenade} from './weapons.mjs';
+
 const idle=()=>({x:0,y:0,a:0,fire:false});
 const botNames=['Бублик','Иней','Марс','Киви','Норд'];
 const rand=n=>Math.floor(Math.random()*n);
@@ -54,14 +56,14 @@ function think(room,bot,now){
     bot.input=idle();
     return;
   }
-  const visible=targets.find(t=>distance(t,bot)<645 && clearPath(room.map,bot,t,6,true));
+  const visible=targets.find(t=>distance(t,bot)<(bot.kind===7?420:645) && (bot.kind===12||clearPath(room.map,bot,t,6,true)));
   const enemy=visible||targets[0],d=distance(enemy,bot);
   const dx=enemy.x-bot.x,dy=enemy.y-bot.y;
   const error=.16*Math.sin(now*.003+bot.id*14)+.05*(Math.random()-.5);
   const aim=Math.atan2(dy,dx)+error;
   const fire=!!visible && now>=bot.ready && now>=enemy.shield;
   if(visible&&bot.energy>=100&&enemy.shield<=now&&
-    (bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
+    (bot.kind!==6||d<225)&&(bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
   const health=room.map.heals.find((h,i)=>bot.hp<TANKS[bot.kind].hp*.35 &&
     room.healAt[i]<=now && distance(bot,h)<325);
   if(visible && d<360 && !health){
@@ -74,6 +76,7 @@ function think(room,bot,now){
     const len=Math.max(distance(bot,p),1);
     bot.input={x:(p.x-bot.x)/len*.8,y:(p.y-bot.y)/len*.8,a:aim,fire};
   }
+  bot.input.range=d;
 }
 
 export class Arena {
@@ -83,7 +86,7 @@ export class Arena {
     this.map=MAPS[mapId];
     this.private=isPrivate;
     this.players=[];
-    this.bullets=[];this.zones=[];
+    this.bullets=[];this.zones=[];this.fields=[];
     this.events=[];
     this.healAt=this.map.heals.map(()=>0);
     this.nextId=1;
@@ -107,6 +110,8 @@ export class Arena {
     this.players=this.players.filter(o=>o!==p);
     this.bullets=this.bullets.filter(b=>b.owner!==p);
     this.zones=this.zones.filter(z=>z.owner!==p);
+    this.fields=this.fields.filter(f=>f.owner!==p);
+    for(const q of this.players)if(q.venom?.owner===p)q.venom=null;
   }
   spawn(p,now) {
     // Sample points far from active players, with room to maneuver at the edges.
@@ -124,7 +129,7 @@ export class Arena {
     }
     const a=Math.atan2(ROWS*CELL/2-loc.y,COLS*CELL/2-loc.x);
     Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
-      activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
+      slow:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
   }
   select(p,kind,now){
     if(p.hp!==0 || p.deadUntil<=now || !validTank(kind))return false;
@@ -133,9 +138,10 @@ export class Arena {
   }
   control(p,msg,now){
     if(!p.hp||![msg.x,msg.y,msg.a].every(Number.isFinite))return;
+    if(p.frozen>now)return;
     if(msg.ult===true&&p.energy>=100)p.request=true;
     p.updated=now;
-    p.input={x:clamp(msg.x,-1,1),y:clamp(msg.y,-1,1),a:clamp(msg.a,-Math.PI,Math.PI),fire:msg.fire===true};
+    p.input={x:clamp(msg.x,-1,1),y:clamp(msg.y,-1,1),a:clamp(msg.a,-Math.PI,Math.PI),range:Number.isFinite(msg.range)?clamp(msg.range,0,800):350,fire:msg.fire===true};
     if(p.input.fire)p.tap=true;
   }
   activate(p,now){
@@ -162,7 +168,8 @@ export class Arena {
         break;
       case 5:
         p.targets=targets.map(t=>t.id);
-        p.rockets=6;p.launch=now;
+        p.rockets=6;p.launch=now;break;
+      default:cast(this,p,now);
     }
   }
   special(p,a,now,target){
@@ -180,6 +187,7 @@ export class Arena {
     this.events.push(['hit',x,y,amount,p.id,owner.id]);
     if(!p.hp){
       owner.kills++;gain(owner,15);
+      if(p.bot)p.next=rand(TANKS.length);
       p.deaths++;p.deadUntil=now+RESPAWN;
       p.energy/=2;p.activeUntil=0;p.rockets=0;
       p.input=idle();p.tap=p.request=false;
@@ -199,11 +207,12 @@ export class Arena {
     p.remaining--;
     p.nextShot+=spec.burstGap;
     // The renderer and server share the same lateral offsets and angle deltas.
-    for(const [off,delta] of spec.volley){
+    if(!launch(this,p,now))for(const [off,delta] of spec.volley){
       const direction=p.a+delta;
       this.bullets.push({id:this.nextId++,x:p.x-off*si,y:p.y+off*co,
         vx:Math.cos(direction)*spec.velocity,vy:Math.sin(direction)*spec.velocity,
-        owner:p,kind:p.kind,damage:spec.damage*(ambush?2:1)/(spec.volley.length*spec.burst),until:now+1600});
+        owner:p,kind:p.kind,life:p.deaths,bounces:p.kind===10?2:0,drain:p.kind===8?(p.activeUntil>now?.75:.25):0,
+        damage:Math.round(spec.damage*(ambush?2:p.kind===8&&p.activeUntil>now?1.4:1)/(spec.volley.length*spec.burst)),until:now+(p.kind===9?1100:p.kind===10?2300:1600)});
     }
     this.events.push(['fire',p.id,round(p.x),round(p.y),p.a,p.kind]);
   }
@@ -212,7 +221,7 @@ export class Arena {
     const ignite=()=>{
       if(b.special&&b.kind===4)this.zones.push({x:round(b.x),y:round(b.y),owner:b.owner,until:now+4000,next:now+500});
     };
-    if(now>=b.until){ignite();return false}
+    if(now>=b.until){if(b.kind===9)grenade(this,b,now);ignite();return false}
     if(b.target){
       const t=this.players.find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
       if(!t)b.target=null;
@@ -223,19 +232,26 @@ export class Arena {
     }
     const sub=Math.max(1,Math.ceil(TANKS[b.kind].velocity*dt/8));
     for(let n=0;n<sub;n++){
+      const ox=b.x,oy=b.y;
       b.x+=b.vx*dt/sub;
       b.y+=b.vy*dt/sub;
       const x=round(b.x),y=round(b.y);
       if(touches(this.map,b.x,b.y,5,true)){
+        if(b.bounces>0){
+          const bx=touches(this.map,b.x,oy,5,true),by=touches(this.map,ox,b.y,5,true);
+          if(bx||!by)b.vx*=-1;
+          if(by||!bx)b.vy*=-1;
+          b.bounces--;b.x=ox;b.y=oy;
+          this.events.push(['reflect',x,y,18]);continue;
+        }
+        if(b.kind===9){b.x=ox;b.y=oy;grenade(this,b,now)}
         ignite();this.events.push(['pop',x,y,b.kind]);
         return false;
       }
       for(const p of this.players){
         if(p.hp<=0||p===b.owner||distance(p,b)>TANKS[p.kind].radius+5)continue;
-        ignite();
-        if(p.shield>now)this.events.push(['pop',x,y,3]);
-        else this.hurt(p,b.owner,b.damage,now,x,y);
-        return false;
+        if(impact(this,b,p,now))return true;
+        ignite();return false;
       }
     }
     return true;
@@ -246,12 +262,14 @@ export class Arena {
         if(now>=p.deadUntil)this.spawn(p,now);
         continue;
       }
+      if(p.frozen>now){gain(p,.5*dt);continue}
       if(p.bot)think(this,p,now);
       else if(now-p.updated>420)p.input={...idle(),a:p.a};
       const {x,y,a,fire}=p.input;
       if(p.request)this.activate(p,now);
       else gain(p,.5*dt);
       const active=p.activeUntil>now;
+      if(active)pulse(this,p,now);
       p.a=turnTurret(p.a,a,p.kind,dt*(active&&p.kind===0?1.5:1));
       if(active&&p.kind===2&&(x||y||p.driveSpeed)){
         for(const q of this.players){
@@ -263,7 +281,7 @@ export class Arena {
           }
         }
       }
-      move(this.map,p,x,y,dt,this.players,active);
+      move(this.map,p,x,y,dt,this.players,active,p.slow>now);
       while(p.rockets&&now>=p.launch){
         const id=p.targets[(6-p.rockets)%p.targets.length];
         const target=this.players.find(q=>q.id===id&&q.hp&&!hidden(q,now));
@@ -287,6 +305,7 @@ export class Arena {
         }
       });
     }
+    fields(this,now);
     // Overlapping flames from the same salvo never multiply the burn rate.
     for(const z of this.zones){
       if(now<z.next||z.next>z.until)continue;
@@ -304,7 +323,8 @@ export class Arena {
     const state={type:'state',t:round(now),heals:this.healAt.map(t=>t<=now),
       players:this.players.map(p=>({id:p.id,kind:p.kind,next:p.next,name:p.name,bot:p.bot,
         x:round(p.x),y:round(p.y),a:+p.a.toFixed(3),body:+p.body.toFixed(3),
-        energy:Math.floor(p.energy),active:left(p.activeUntil),hp:p.hp,kills:p.kills,deaths:p.deaths,shield:left(p.shield),wait:left(p.deadUntil),reload:left(p.reload)})),
+        frozen:left(p.frozen),slow:left(p.slow),poison:!!p.venom,energy:Math.floor(p.energy),active:left(p.activeUntil),hp:p.hp,kills:p.kills,deaths:p.deaths,shield:left(p.shield),wait:left(p.deadUntil),reload:left(p.reload)})),
+      fields:this.fields.map(f=>[f.type,round(f.x),round(f.y),f.radius,left(f.at),left(f.until),f.owner.id]),
       zones:this.zones.map(z=>[z.x,z.y,left(z.until)]),
       bullets:this.bullets.map(b=>[b.id,round(b.x),round(b.y),b.kind,round(b.vx),round(b.vy),!!b.special]),
       events:this.events};
