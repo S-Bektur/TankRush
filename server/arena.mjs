@@ -1,4 +1,4 @@
-import { ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
+import { roster, settings, ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
   center, cellOf, distance, clamp, touches, move, validTank, turnTurret } from '../shared/rules.mjs';
 
 import {cast,launch,pulse,fields,impact,grenade} from './weapons.mjs';
@@ -105,9 +105,10 @@ export class Arena {
   }
   get humans(){return this.players.filter(p=>!p.bot).length}
   addBots(count,now){
-    for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),(i+1)%TANKS.length,now,true);
+    for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),roster[(i+1)%roster.length],now,true);
   }
   add(name,kind,now,bot=false){
+    if(!validTank(kind))return null;
     if(this.opt.mode==='survival'&&!bot&&this.humans>=this.opt.cap)return null;
     if(this.players.length>=(this.opt.mode==='survival'?MAX_PLAYERS:this.opt.cap)) {
       const extra=this.players.find(p=>p.bot);
@@ -213,8 +214,18 @@ export class Arena {
     gain(p,amount*.1);
     this.events.push(['hit',x,y,amount,p.id,owner.id]);
     if(!p.hp){
-      if(owner.id&&!owner.base){owner.kills++;gain(owner,15)}
-      if(p.bot&&this.opt.mode!=='race')p.next=rand(TANKS.length);
+      p.streak=p.combo=0;p.lastKill=null;
+      if(owner.id&&!owner.base&&owner!==p){
+        owner.kills++;gain(owner,15);
+        if(settings.streaks&&owner.hp>0){
+          owner.combo=owner.lastKill!==null&&now-owner.lastKill<=settings.comboMs?owner.combo+1:1;
+          owner.lastKill=now;
+          owner.streak++;
+          const milestone=owner.streak===settings.unstoppable;
+          if(owner.combo>=2||milestone)this.events.push(['streak',owner.id,owner.name,owner.combo,owner.streak,milestone]);
+        }
+      }
+      if(p.bot&&this.opt.mode!=='race')p.next=roster[rand(roster.length)];
       p.deaths++;p.deadUntil=now+this.opt.respawn;
       this.match.kill(p,owner,now,weapon);
       p.energy/=2;p.activeUntil=0;p.rockets=0;
@@ -275,6 +286,19 @@ export class Arena {
         if(b.kind===9){b.x=ox;b.y=oy;grenade(this,b,now)}
         ignite();this.events.push(['pop',x,y,b.kind]);
         return false;
+      }
+      // Turn an incoming round tangent to the field once, preserving its
+      // speed, damage and owner. A missile loses its lock on deflection.
+      for(const p of this.players){
+        if(p.kind!==13||!p.hp||p.activeUntil<=now||p===b.owner||ally(p,b.owner)||b.diverted?.has(p.id))continue;
+        const dx=b.x-p.x,dy=b.y-p.y,r=Math.hypot(dx,dy);
+        if(!r||r>ULTS[13].radius||dx*b.vx+dy*b.vy>=0||!clearPath(this.map,p,b,1,true))continue;
+        const spin=dx*b.vy-dy*b.vx<0?-1:1;
+        const speed=spin*Math.hypot(b.vx,b.vy)/r;
+        b.vx=-dy*speed;b.vy=dx*speed;b.target=null;
+        (b.diverted??=new Set()).add(p.id);
+        this.events.push(['reflect',x,y,20]);
+        break;
       }
       if(this.match.contact(b,now))return false;
       for(const p of this.players){

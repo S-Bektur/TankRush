@@ -676,12 +676,12 @@ test('Chaos doubles fire rate and accelerates energy gain',()=>{
   r.fire(a,101);near(a.reload-101,TANKS[a.kind].reload/2);
   assert.equal(r.select(a,7,105),false);
 });
-test('Arms race advances exactly once per weapon and completes at 13',()=>{
+test('Arms race advances exactly once per weapon and completes with the last tank',()=>{
   const {r,a,b,m}=match('race');assert.equal(b.kind,0);
-  for(let i=0;i<13;i++){
+  for(let i=0;i<TANKS.length;i++){
     assert.equal(a.kind,i);r.spawn(b,0);b.shield=0;r.hurt(b,a,1000,4000+i);
   }
-  assert.equal(m.result.winner,'A');assert.equal(a.points,13);
+  assert.equal(m.result.winner,'A');assert.equal(a.points,TANKS.length);
 });
 test('Timeout, single vote per human, next arena resets scores',()=>{
   const {r,a,b,m}=match('solo',{minutes:3,ults:false,heals:false});
@@ -730,9 +730,35 @@ test('Twenty WebSocket players replace nineteen bots and receive the same arena'
   host.send({type:'create',name:'Host',kind:2,mode:'solo',cap:20,bots:19,map:9});
   const {code}=await host.next('joined');
   for(const [i,c] of guests.entries()){
-    c.send({type:'join',name:'Guest'+i,kind:i%13,code});
+    c.send({type:'join',name:'Guest'+i,kind:i%TANKS.length,code});
     if(i<19)await c.next('joined');else await c.next('error');
   }
   const snapshots=await Promise.all(all.slice(0,20).map(c=>c.next('state',s=>s.players.length===20&&s.players.every(q=>!q.bot))));
   assert.ok(snapshots.every(s=>s.match.map===9&&s.match.opt.cap===20&&s.match.round===1));
+});
+
+test('Vortex fires two parallel rounds and Cyclone diverts incoming missiles for six seconds',()=>{
+  const r=new Arena('TWIST',0),a=r.add('A',13,0),b=r.add('B',5,0);
+  Object.assign(a,{x:400,y:40,a:0,energy:100});
+  Object.assign(b,{x:640,y:40});
+  r.fire(a,100);
+  assert.deepEqual(r.bullets.map(q=>[q.y,q.damage,q.vx]),[[33,16,760],[47,16,760]]);
+  r.activate(a,200);
+  assert.equal(a.energy,0);assert.equal(a.activeUntil,6200);
+  const rocket=()=>({x:520,y:40,vx:-420,vy:0,owner:b,kind:5,special:true,target:a.id,until:9999});
+  const q=rocket();
+  assert.ok(r.advance(q,201,.025));
+  assert.equal(q.target,null);assert.equal(q.owner,b);assert.ok(Math.abs(q.vy)>419);
+  const after=rocket();r.advance(after,6200,.025);assert.ok(after.vx< -419);
+});
+test('Cyclone lets allied rounds pass and cannot reach through walls',()=>{
+  const r=new Arena('WIND',0),a=r.add('A',13,0),b=r.add('B',0,0);
+  Object.assign(a,{x:400,y:40,team:1,activeUntil:5000});
+  Object.assign(b,{x:640,y:40,team:1});
+  const shot={x:520,y:40,vx:-655,vy:0,owner:b,kind:0,until:5000};
+  r.advance(shot,100,.02);assert.equal(shot.vx,-655);
+  b.team=2;
+  r.map={...r.map,cells:r.map.cells.slice()};r.map.cells[cellOf(440,40)]=1;
+  a.x=390;shot.x=503;
+  r.advance(shot,200,.01);assert.equal(shot.vx,-655);
 });

@@ -1,4 +1,5 @@
-import { ULTS, TANKS, MAPS, RESPAWN, W,H,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
+import { Replay } from './replay.mjs';
+import { settings, ULTS, TANKS, MAPS, RESPAWN, W,H,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
 import { $, tankButtons, tankShortcut, mark, art, sound, save, showTank } from './ui.mjs';
 import { makeGround, oval, rect } from './terrain.mjs';
 import { Tracks } from './tracks.mjs';
@@ -59,6 +60,7 @@ export class Battle {
     $('kills').textContent='0';
     $('count').textContent='1';
     tankButtons($('change'),i=>this.change(i));
+    if(settings.replay)this.replay=new Replay($('replay'),this.canvas);
     this.controls();
     this.resize();
     this.frame=now=>{this.paint(now);this.raf=requestAnimationFrame(this.frame)};
@@ -68,7 +70,8 @@ export class Battle {
   destroy(){
     $('matchPanel').hidden=true;
     $('matchPanel').replaceChildren();
-    this.events.abort();
+    this.events.abort();this.replay?.stop();
+    clearTimeout(this.streakTimer);$('streak').hidden=true;
     cancelAnimationFrame(this.raf);
     clearInterval(this.tx);
     $('death').hidden=true;
@@ -92,6 +95,7 @@ export class Battle {
   }
   change(i){
     if(!this.me||this.me.hp||!this.me.wait||['race','chaos'].includes(this.info.mode))return;
+    this.replay?.stop();
     this.send({type:'select',kind:i});
     this.pending=i;
     mark($('change'),i);
@@ -99,11 +103,13 @@ export class Battle {
   }
   controls(){
     const on=(target,name,handler)=>target.addEventListener(name,handler,{signal:this.events.signal});
+    on($('skipReplay'),'click',()=>this.replay?.stop());
     on(window,'resize',()=>this.resize());
     on(window,'blur',()=>this.release());
     on(document,'visibilitychange',()=>this.release());
     on(window,'keydown',e=>{
       if($('modal').open||!this.me)return;
+      if(this.replay?.playing&&e.code==='Space'){e.preventDefault();this.replay.stop();return}
       const index=tankShortcut(e.code);
       if(!this.me.hp&&validTank(index)){
         e.preventDefault();if(!e.repeat)this.change(index);return;
@@ -213,8 +219,14 @@ export class Battle {
         if(!['race','chaos'].includes(state.match.mode)){save('kind',me.kind);showTank(me.kind)}
       }
     }
+    if(me.hp&&this.replay?.playing)this.replay.stop();
     if(!me.hp){
       if(prior?.hp){
+        $('change').resetGroup();
+        const death=state.events.find(e=>e[0]==='out'&&e[1]===me.id);
+        if(me.deaths>prior.deaths){
+          this.replay?.start(this.rx,death?.[6],me.wait&&!state.match.result&&!['chaos','race'].includes(state.match.mode));
+        }else this.replay?.stop();
         this.release();
         if($('modal').open)$('close').click();
         $('death').hidden=false;
@@ -284,6 +296,17 @@ export class Battle {
   }
   effect(e){
     const [type,a,b,c,d,f,g]=e;
+    if(type==='streak'){
+      const label=f?'НЕУДЕРЖИМЫЙ · '+d:c===2?'ДВОЙНОЕ УБИЙСТВО':c===3?'ТРОЙНОЕ УБИЙСТВО':'СЕРИЯ ×'+c;
+      if(a===this.info.id||f){
+        const el=$('streak');
+        el.textContent=(a===this.info.id?'':b+' · ')+label;
+        el.hidden=false;clearTimeout(this.streakTimer);
+        this.streakTimer=setTimeout(()=>el.hidden=true,2000);
+        if(a===this.info.id)sound('up');
+      }
+      return;
+    }
     if(['arc','blast','reflect','frost'].includes(type)){
       const duration=type==='arc'?.18:.38;
       this.effects.push({type,x:a,y:b,r:c,y2:d,left:duration,duration});
@@ -460,6 +483,19 @@ export class Battle {
           c.lineTo(p.x+r*Math.cos(a),p.y+r*Math.sin(a));
         }
         c.closePath();c.fill();c.stroke();
+        if(k===13){
+          c.save();c.translate(p.x,p.y);
+          const r=ULTS[k].radius;
+          oval(c,0,0,r,r,'#13e9db14','#6affec99',1.6);
+          if(!this.reduced)c.rotate(now*.004);
+          for(let i=0;i<5;i++){
+            c.rotate(2*Math.PI/5);
+            c.beginPath();c.moveTo(r,0);c.quadraticCurveTo(r*.98,r*.62,r*.34,r*.78);
+            c.quadraticCurveTo(r,r*.68,r,0);c.fillStyle='#80fff5cd';c.fill();
+            oval(c,r,0,3,3,'#f3ffff');
+          }
+          c.restore();
+        }
         if(k===3)c.globalAlpha=.42;
         if(!this.reduced&&(k===0||k===2||k===3)){
           for(const s of [-16,16])this.burst(p.x-23*Math.cos(p.body)-s*Math.sin(p.body),
@@ -497,6 +533,10 @@ export class Battle {
     this.particles(c,dt);
     weather(c,m,focus,this.reduced?0:now);
     flags(c,m);
+    if(this.replay){
+      if(me.hp&&!m.result&&!m.waiting&&!m.prep&&!document.hidden)this.replay.record(now);
+      else this.replay.draw(now);
+    }
     c.setTransform(this.dpr,0,0,this.dpr,0,0);
     for(const joy of Object.values(this.joys)){
       oval(c,joy.x,joy.y,48,48,'#1832544d','#ffffffac',2);

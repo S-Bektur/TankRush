@@ -1,6 +1,6 @@
-import {MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
+import {roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
 
-export const MODES={
+const catalog={
   solo:['Каждый сам за себя','Больше всего уничтожений к концу матча. Без таймера бой бесконечный.'],
   team:['Командный бой','Две команды. Первыми наберите 30 уничтожений. Союзники защищены от вашего огня.'],
   flag:['Захват флага','Заберите флаг соперника и привезите к своему флагу. До 3 захватов.'],
@@ -10,24 +10,29 @@ export const MODES={
   duel:['Дуэль','Арена 1 на 1. Выиграйте 5 раундов. Между раундами можно сменить танк.'],
   survival:['Выживание','От 1 до 4 игроков. Пройдите 10 волн, улучшайте танк. В волнах 5 и 10 вас ждёт босс.'],
   chaos:['Безумие','Случайные танки и бонусы. Ульта заряжается в 5 раз быстрее, перезарядка вдвое короче. До 30 уничтожений.'],
-  race:['Гонка вооружений','Пройдите все 13 танков по порядку. Каждое уничтожение открывает следующий танк.']
+  race:['Гонка вооружений','Пройдите все '+roster.length+' танков по порядку. Каждое уничтожение открывает следующий танк.']
 };
+const entries=Object.entries(catalog);
+export const MODES=Object.fromEntries(enabledKeys('Режимы',entries.map(([,v])=>v[0])).map(i=>entries[i]));
+export const respawnTimes=[...new Set([3,5,10,settings.respawn])].sort((a,b)=>a-b);
 export const FEATURES=['Песчаные коридоры и каменные укрытия','Островки воды и густые рощи','Ледяные стены и узкие проходы','Раскалённая лава отнимает броню','Перекрёстки и брошенные машины','Мосты разрушаются от выстрелов и восстанавливаются','Движущиеся платформы и взрывоопасные бочки','Фары, дождь и ограниченная видимость','Периодические песчаные бури','Юрты, река и скрытые тропы между скалами'];
 export const teams=m=>['team','flag','siege'].includes(m);
 export const ally=(a,b)=>!!a.team&&a.team===b.team;
 export const limits=m=>m==='duel'?[2,2]:m==='survival'?[1,4]:m==='royale'?[10,20]:teams(m)?[4,10]:[2,MAX_PLAYERS];
 export function options(m={}){
-  const mode=Object.hasOwn(MODES,m.mode)?m.mode:'solo';
+  const mode=m.mode??Object.keys(MODES)[0];
+  if(!Object.hasOwn(MODES,mode))throw Error('Режим отключён');
   const [lo,hi]=limits(mode);
   const cap=m.cap??(mode==='royale'?12:mode==='duel'?2:mode==='survival'?4:8);
   if(!Number.isInteger(cap)||cap<lo||cap>hi||teams(mode)&&cap%2)throw Error('Некорректный размер комнаты');
   const bots=m.bots??0;
   if(!Number.isInteger(bots)||bots<0||bots>=cap||mode==='survival'&&bots)throw Error('Проверьте число ботов');
   return {mode,cap,bots,minutes:[0,3,5,10,15].includes(m.minutes)?m.minutes:0,
-    respawn:[3,5,10].includes(m.respawn)?m.respawn*1000:5000,
-    heals:m.heals!==false,ults:m.ults!==false,level:[0,1,2].includes(m.level)?m.level:1};
+    respawn:(respawnTimes.includes(m.respawn)?m.respawn:settings.respawn)*1000,
+    heals:settings.heals&&m.heals!==false,ults:settings.ults&&m.ults!==false,level:[0,1,2].includes(m.level)?m.level:1};
 }
 export function arenaMap(id,mode){
+  if(!mapIds.includes(id))throw Error('Карта отключена');
   const src=MAPS[id],cells=src.cells.slice();
   if(mode!=='duel')return {...src,cells};
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){

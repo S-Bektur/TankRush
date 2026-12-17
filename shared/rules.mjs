@@ -1,3 +1,39 @@
+import config from './settings.json' with {type:'json'};
+
+export const CLASSES=['Лёгкий','Средний','Тяжёлый'];
+function bad(key,expected){throw Error('shared/settings.json — '+key+' (ожидается '+expected+')')}
+function keys(obj,names,label){
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))bad(label,'объект');
+  for(const k of Object.keys(obj))if(!names.includes(k))bad(label+' / '+k,'известное поле');
+}
+function flag(obj,key,label='Игра'){
+  if(typeof obj[key]!=='boolean')bad(label+' / '+key,'true или false');
+  return obj[key];
+}
+function num(obj,key,min,max,whole=true,label='Игра'){
+  const n=obj[key];
+  if(!Number.isFinite(n)||n<min||n>max||(whole&&!Number.isInteger(n)))bad(label+' / '+key,(whole?'целое ':'')+min+'…'+max);
+  return n;
+}
+export function enabledKeys(section,names){
+  const group=config[section];
+  keys(group,names,section);
+  const ids=names.flatMap((name,i)=>flag(group,name,section)?[i]:[]);
+  if(!ids.length)bad(section,'хотя бы один включённый вариант');
+  return ids;
+}
+keys(config,['Игра','Танки','Режимы','Карты'],'Настройки');
+const game=config['Игра'];
+keys(game,['Ульты','Аптечки','Камера смерти','Серии убийств','Интервал серии (сек)','Неудержимый (убийств)','Защита при появлении (сек)','Возрождение по умолчанию (сек)'],'Игра');
+export const settings={
+  ults:flag(game,'Ульты'),heals:flag(game,'Аптечки'),replay:flag(game,'Камера смерти'),
+  streaks:flag(game,'Серии убийств'),comboMs:1000*num(game,'Интервал серии (сек)',1,60,false),
+  unstoppable:num(game,'Неудержимый (убийств)',4,100),
+  shield:1000*num(game,'Защита при появлении (сек)',0,30,false),
+  respawn:num(game,'Возрождение по умолчанию (сек)',3,30)
+};
+const fields=['Включён','Класс','Броня','Урон за снаряд','Скорость','Перезарядка (мс)','Поворот башни','Поворот корпуса','Разгон (сек)','Торможение (сек)'];
+if(!config['Танки'])bad('Танки','объект');
 // Rules and geometry are shared. Only the server advances the simulation.
 export const ULTS=[
   {name:'Перегрузка',icon:'ϟ',ms:15000,speed:1.3,info:'Удвоенная скорострельность, +30% к скорости и +50% к повороту башни на 15 с.'},
@@ -12,33 +48,54 @@ export const ULTS=[
   {name:'Минное поле',icon:'✹',ms:0,info:'Гранаты бьют по площади. Ульта рассыпает 12 мин по 45 урона на 25 с.'},
   {name:'Отражение',icon:'◇',ms:7000,info:'Снаряды дважды отскакивают от стен. На 7 с возвращает входящие снаряды отправителю.'},
   {name:'Заражение',icon:'☣',ms:10000,info:'Снаряды отравляют на 4 с. В течение 10 с танк оставляет за собой облака яда.'},
-  {name:'Бомбардировка',icon:'⌖',ms:3000,info:'Стреляет через стены в точку прицела. Ульта вызывает 15 ударов вокруг неё.'}
+  {name:'Бомбардировка',icon:'⌖',ms:3000,info:'Стреляет через стены в точку прицела. Ульта вызывает 15 ударов вокруг неё.'},
+  {name:'Циклон',icon:'🌀',ms:6000,radius:115,info:'На 6 с отклоняет летящие к вам вражеские снаряды в радиусе 115. Не действует на молнии, мины и артиллерию.'}
 ];
 export const TANKS = [
-  {name:'Шторм', hullRate:180, accelTime:0.55, brakeTime:0.3, turretSpeed:240, role:'Средний', hp:135, speed:218, damage:28, reload:525, velocity:655, radius:25, color:'#44baff'},
-  {name:'Титан', hullRate:100, accelTime:0.95, brakeTime:0.55, turretSpeed:120, role:'Тяжёлый', hp:205, speed:152, damage:80, reload:915, velocity:1200, radius:29, color:'#ff6757',
+  {name:'Шторм', role:'Средний', radius:25, color:'#44baff'},
+  {name:'Титан', role:'Тяжёлый', radius:29, color:'#ff6757',
     volley:[[-10,0],[10,0]]},
-  {name:'Искра', hullRate:270, accelTime:0.32, brakeTime:0.16, turretSpeed:360, role:'Лёгкий', hp:95, speed:302, damage:15, reload:288, velocity:605, radius:22, color:'#b6f442'},
-  {name:'Фантом', hullRate:145, accelTime:0.65, brakeTime:0.35, turretSpeed:180, role:'Плазма', hp:110, speed:195, damage:58, reload:1090, velocity:905, radius:24, color:'#ce8bff'},
-  {name:'Вулкан', hullRate:160, accelTime:0.75, brakeTime:0.2, turretSpeed:210, role:'Залп веером', hp:155, speed:200, damage:90, reload:760, velocity:575, radius:26, color:'#ffad42',
+  {name:'Искра', role:'Лёгкий', radius:22, color:'#b6f442'},
+  {name:'Фантом', role:'Плазма', radius:24, color:'#ce8bff'},
+  {name:'Вулкан', role:'Залп веером', radius:26, color:'#ffad42',
     volley:[[-8,-.145],[0,0],[8,.145]], preferredDistance:125},
-  {name:'Шершень', hullRate:225, accelTime:0.42, brakeTime:0.22, turretSpeed:300, role:'Очередь', hp:115, speed:262, damage:42, reload:840, velocity:735, radius:23, color:'#ffda26',
+  {name:'Шершень', role:'Очередь', radius:23, color:'#ffda26',
     burst:3, burstGap:110, preferredDistance:270},
-  {name:'Ледник',role:'Криопушка',hp:160,speed:185,damage:31,reload:810,velocity:580,radius:27,hullRate:132,accelTime:.72,brakeTime:.38,turretSpeed:165,color:'#90edff'},
-  {name:'Зевс',role:'Цепной разряд',hp:125,speed:225,damage:26,reload:700,velocity:840,radius:24,hullRate:195,accelTime:.47,brakeTime:.26,turretSpeed:285,color:'#68aaff'},
-  {name:'Жнец',role:'Вампир',hp:120,speed:240,damage:24,reload:610,velocity:710,radius:23,hullRate:208,accelTime:.46,brakeTime:.23,turretSpeed:265,color:'#ff5476'},
-  {name:'Сапёр',role:'Гранатомёт',hp:175,speed:190,damage:46,reload:1010,velocity:430,radius:27,hullRate:136,accelTime:.74,brakeTime:.38,turretSpeed:155,color:'#cfda69'},
-  {name:'Зеркало',role:'Рикошет',hp:165,speed:195,damage:29,reload:720,velocity:650,radius:25,hullRate:157,accelTime:.66,brakeTime:.33,turretSpeed:230,color:'#5fffe3'},
-  {name:'Химера',role:'Яд',hp:145,speed:210,damage:19,reload:660,velocity:605,radius:25,hullRate:172,accelTime:.59,brakeTime:.29,turretSpeed:250,color:'#98ff33'},
-  {name:'Голиаф',role:'Артиллерия',hp:190,speed:135,damage:75,reload:1750,velocity:0,radius:30,hullRate:87,accelTime:1.1,brakeTime:.63,turretSpeed:95,color:'#ffac71',preferredDistance:430}
-].map(spec=>({volley:[[0,0]],burst:1,burstGap:0,...spec}));
+  {name:'Ледник',role:'Криопушка',radius:27,color:'#90edff'},
+  {name:'Зевс',role:'Цепной разряд',radius:24,color:'#68aaff'},
+  {name:'Жнец',role:'Вампир',radius:23,color:'#ff5476'},
+  {name:'Сапёр',role:'Гранатомёт',radius:27,color:'#cfda69'},
+  {name:'Зеркало',role:'Рикошет',radius:25,color:'#5fffe3'},
+  {name:'Химера',role:'Яд',radius:25,color:'#98ff33'},
+  {name:'Голиаф',role:'Артиллерия',radius:30,color:'#ffac71',preferredDistance:430},
+  {name:'Вихрь',role:'Перехватчик',radius:23,color:'#22eddb',volley:[[-7,0],[7,0]],preferredDistance:225}
+].map(spec=>{
+  const t={volley:[[0,0]],burst:1,burstGap:0,...spec};
+  const label='Танки / '+t.name;
+  const v=config['Танки'][t.name];
+  const number=(key,min,max,whole=true)=>num(v,key,min,max,whole,label);
+  if(!v||!CLASSES.includes(v['Класс']))bad(label+' / Класс',CLASSES.join(', '));
+  const result={...t,enabled:flag(v,'Включён',label),group:v['Класс'],
+    hp:number('Броня',1,10000),speed:number('Скорость',1,900),
+    damage:number('Урон за снаряд',1,10000)*t.volley.length*t.burst,
+    reload:number('Перезарядка (мс)',60,60000),turretSpeed:number('Поворот башни',1,1440),
+    hullRate:number('Поворот корпуса',1,1440),accelTime:number('Разгон (сек)',.01,30,false),
+    brakeTime:number('Торможение (сек)',.01,30,false),
+    velocity:t.name==='Голиаф'?0:t.name==='Зевс'?840:number('Скорость снаряда',1,3000)};
+  keys(v,fields.concat(result.velocity&&t.name!=='Зевс'?['Скорость снаряда']:[]),label);
+  return result;
+});
+keys(config['Танки'],TANKS.map(t=>t.name),'Танки');
+export const roster=TANKS.flatMap((t,i)=>t.enabled?[i]:[]);
+if(!roster.length)bad('Танки','включите хотя бы один танк');
+
 export const CELL=80, COLS=23, ROWS=15, W=COLS*CELL, H=ROWS*CELL;
-export const RESPAWN=5000, SHIELD=2000, MAX_PLAYERS=20;
+export const RESPAWN=settings.respawn*1000, SHIELD=settings.shield, MAX_PLAYERS=20;
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 export const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 export const cellOf=(x,y)=>Math.floor(x/CELL)+COLS*Math.floor(y/CELL);
 export const center=i=>({x:(i%COLS+.5)*CELL,y:(Math.floor(i/COLS)+.5)*CELL});
-export const validTank=i=>Number.isInteger(i)&&i>=0&&i<TANKS.length;
+export const validTank=i=>Number.isInteger(i)&&roster.includes(i);
 
 // Rotation rates are in degrees per second. World angles are radians.
 export function turnTurret(current,target,kind,dt){
@@ -167,3 +224,5 @@ export function move(map, player, x, y, dt, others, boosted=false, slowed=false)
   if(canY)player.y+=dy;
   if(!canX&&!canY)player.driveSpeed=0;
 }
+
+export const mapIds=enabledKeys('Карты',MAPS.map(m=>m.name));

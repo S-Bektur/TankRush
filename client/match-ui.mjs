@@ -1,5 +1,5 @@
 import { MODES,teams } from '../shared/modes.mjs';
-import {W,H,MAPS} from '../shared/rules.mjs';
+import {W,H,MAPS,roster} from '../shared/rules.mjs';
 import { $, sound } from './ui.mjs';
 import { oval,rect,line,shape } from './terrain.mjs';
 
@@ -67,7 +67,7 @@ export function hud(b){
   if(mode==='duel')status=players.map(q=>q.points).join(' : ')+' · до 5';
   if(mode==='survival')status='Волна '+m.wave+'/10 · врагов '+players.filter(q=>q.bot&&!q.out).length;
   if(mode==='royale')status='В живых '+live+' · одна жизнь';
-  if(mode==='race')status='Танк '+(p.kind+1)+' / 13';
+  if(mode==='race')status='Танк '+(roster.indexOf(p.kind)+1)+' / '+roster.length;
   if(mode==='hill')status=p.points+' / 150 · лидер '+Math.max(...players.map(q=>q.points));
   if(mode==='chaos')status=p.kills+' / 30';
   if(mode==='solo')status='Уничтожения · '+p.kills;
@@ -88,7 +88,7 @@ export function hud(b){
   $('ultimate').hidden=!m.opt.ults;
   $('death').hidden=!!p.hp||p.out||!!m.result||!!m.break||m.waiting;
   const locked=mode==='race'||mode==='chaos';
-  $('change').hidden=locked;
+  $('changeClasses').hidden=$('change').hidden=locked;
   $('death').querySelector('p').textContent=locked?(mode==='race'?'Продолжайте гонку вооружений':'Следующий танк выбирается случайно'):'Выберите танк для следующей жизни';
   panel(b,m);
 }

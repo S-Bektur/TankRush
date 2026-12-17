@@ -1,12 +1,12 @@
-import { TANKS, MAPS, MAX_PLAYERS, validTank, clamp } from '../shared/rules.mjs';
+import { roster, mapIds, settings, TANKS, MAPS, MAX_PLAYERS, validTank, clamp } from '../shared/rules.mjs';
 import { $, tick, tankButtons, tankShortcut, mark, showTank, toast, sound, get, save } from './ui.mjs';
 import { makeGround } from './terrain.mjs';
 import { Battle } from './battle.mjs';
 
-import {MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
+import {respawnTimes,MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
 let kind=Number(get('kind','0')),map=Number(get('map','0')),bots=3;
-if(!validTank(kind))kind=0;
-if(!MAPS[map])map=0;
+if(!validTank(kind))kind=roster[0];
+if(!mapIds.includes(map))map=mapIds[0];
 let socket,battle,dialog='',listTimer,waiting=false,retry=1;
 const modal=$('modal');
 const randomName=()=>['Пилот','Барс','Турбо','Тулпар','Комета','Беркут','Ракета','Буран'][Math.floor(Math.random()*8)]+'_'+Math.floor(100+Math.random()*900);
@@ -25,7 +25,7 @@ showTank(kind);
 function chooseMap(i){
   map=i;
   if(i>=0)save('map',i);
-  $('feature').textContent=FEATURES[i]||'Сервер выберет одну из 10 карт';
+  $('feature').textContent=FEATURES[i]||'Сервер выберет случайную доступную карту';
   $('randomMap').classList.toggle('picked',i<0);
   mark($('maps'),i);
   sound('pick');
@@ -34,7 +34,9 @@ function prepareMaps(){
   const root=$('maps');
   if(root.children.length)return;
   MAPS.forEach((world,i)=>{
+    if(!mapIds.includes(i))return;
     const btn=document.createElement('button');
+    btn.dataset.kind=i;
     btn.type='button';
     btn.className='mapPick';
     btn.innerHTML='<canvas width="460" height="300"></canvas><strong>'+world.name+'</strong>'+tick;
@@ -45,7 +47,7 @@ function prepareMaps(){
     root.append(btn);
   });
   mark(root,map);
-  $('feature').textContent=FEATURES[map]||'Сервер выберет одну из 10 карт';
+  $('feature').textContent=FEATURES[map]||'Сервер выберет случайную доступную карту';
 }
 function changeBots(n){
   const max=$('mode').value==='survival'?0:Number($('cap').value)-1;
@@ -58,6 +60,10 @@ function changeBots(n){
 $('minus').onclick=()=>changeBots(bots-1);
 $('plus').onclick=()=>changeBots(bots+1);
 
+for(const id of ['ults','heals']){
+  $(id).checked=settings[id];$(id).disabled=!settings[id];
+}
+$('respawn').replaceChildren(...respawnTimes.map(n=>new Option(n+' сек.',n,n===settings.respawn,n===settings.respawn)));
 for(const [id,[name]] of Object.entries(MODES))$('mode').add(new Option(name,id));
 function modeChanged(){
   const mode=$('mode').value,[min,max]=limits(mode);
@@ -224,7 +230,7 @@ modal.addEventListener('click',e=>{
 $('create').onsubmit=e=>{
   e.preventDefault();
   const settings=Object.fromEntries(['cap','level','minutes','respawn'].map(k=>[k,Number($(k).value)]));
-  enter({type:'create',map:map<0?Math.floor(Math.random()*MAPS.length):map,bots,...settings,mode:$('mode').value,
+  enter({type:'create',map:map<0?mapIds[Math.floor(Math.random()*mapIds.length)]:map,bots,...settings,mode:$('mode').value,
     ults:$('ults').checked,heals:$('heals').checked,password:$('password').value,private:$('private').checked});
 };
 $('joinCode').oninput=()=>{$('joinCode').value=$('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};
@@ -263,7 +269,8 @@ window.addEventListener('keydown',e=>{
   }else if(!battle){
     if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
       const step=e.code==='ArrowRight'?1:-1;
-      chooseTank((kind+step+TANKS.length)%TANKS.length);
+      const list=[...$('tanks').children].filter(btn=>!btn.hidden).map(btn=>Number(btn.dataset.kind));
+      chooseTank(list[(list.indexOf(kind)+step+list.length)%list.length]);
     }
     const index=tankShortcut(e.code);
     if(validTank(index))chooseTank(index);

@@ -26,6 +26,7 @@
           <div id="platform"></div>
           <img id="hero" src="art/0.webp" alt="Шторм" draggable="false">
         </div>
+        <div id="tanksClasses" class="classes" role="group" aria-label="Класс танка"></div>
         <div class="choices" id="tanks" role="group" aria-label="Выберите танк"></div>
       </section>
       <section id="panel" class="panel" aria-label="Выбор танка и комнаты">
@@ -65,6 +66,7 @@
       <div id="objective"></div>
       <div id="matchPanel" class="panel" hidden></div>
       <div id="feed"></div>
+      <div id="streak" role="status" hidden></div>
       <div class="hudBox" id="health">
         <img alt="" id="portrait" src="art/0.webp">
         <div class="gauges">
@@ -85,8 +87,15 @@
         <h2>Возрождение через <span id="timer">5</span></h2>
         <div class="tube"><i id="timebar"></i></div>
         <p>Выберите танк для следующей жизни</p>
+        <div id="changeClasses" class="classes" role="group" aria-label="Класс при возрождении"></div>
         <div id="change" class="choices" role="group" aria-label="Сменить танк"></div>
       </section>
+    </div>
+    <div id="replay" hidden>
+      <canvas id="film"></canvas>
+      <div class="replayHead"><strong>● ПОВТОР</strong><span id="lastHit"></span></div>
+      <button id="skipReplay" type="button">Пропустить</button>
+      <i id="replayProgress"></i>
     </div>
   </section>
   <dialog id="modal" class="panel">
@@ -125,7 +134,8 @@
         <div class="row"><span>Счёт &nbsp; / &nbsp; Меню</span><b>Tab &nbsp; / &nbsp; Esc</b></div>
       </div>
       <p>Удерживайте направление, чтобы разогнаться. Отпустите управление, чтобы затормозить. На телефоне ведите пальцем по левой половине экрана для движения, по правой — для прицеливания и стрельбы.</p>
-      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони. Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, = и Backspace.</p>
+      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони. Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, =, Backspace или [.</p>
+      <p>После гибели можно посмотреть повтор последних трёх секунд. Чтобы сразу выбрать танк, нажмите «Пропустить» или пробел.</p>
       <p>«Шершень» выпускает три снаряда по 14 урона за одно нажатие. Ведите прицел за целью до конца очереди.</p>
       <p>«Вулкан» выпускает веером три огненных снаряда по 30 урона. Урон за весь залп достигает 90, если все три попадают в одну цель.</p>
       <p>Нажмите на код комнаты в бою, чтобы скопировать приглашение. В комнате до 20 игроков. Если все места заняты, новый игрок заменит бота.</p>

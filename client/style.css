@@ -388,3 +388,30 @@ p,#error{font:normal 1.01rem/1.47 var(--text);color:#c8dcf8;margin:1rem 0 0}
  #mode{width:100%}#password{flex-basis:100%}
  #matchPanel{padding:1rem}
 }
+
+/* Garage and respawn filters use the same stable tank IDs. */
+.classes{display:flex;justify-content:center;align-items:center;gap:.32rem;margin:.6rem auto}
+.classes button,#skipReplay{background:#102340ed;border:2px solid #081832;border-radius:.68rem;color:#deedff;font-size:.86rem;box-shadow:inset 0 2px #ffffff28,0 2px #071429;padding:.42rem .78rem;white-space:nowrap}
+.classes button[aria-pressed=true]{background:linear-gradient(#ffe671,#ffa819);color:#14243d}
+.classes button:hover,#skipReplay:hover{filter:brightness(1.2)}
+#tanksClasses{position:absolute;bottom:12.85rem;left:0;width:100%;z-index:2}
+.exhibit .model{bottom:15.8rem;height:20.5rem}
+#tanks{min-height:11.26rem;align-content:flex-start}
+#streak{position:absolute;top:21%;left:50%;transform:translateX(-50%) skew(-6deg);font-size:clamp(13px,2.3vw,30px);font-weight:950;white-space:nowrap;color:#ffe677;text-shadow:0 2px #712619;background:linear-gradient(90deg,transparent,#11182fd9 14% 86%,transparent);padding:.42em 2em}
+#replay{position:absolute;inset:0;z-index:20;background:#080f20;display:grid;place-items:center;touch-action:none}
+#replay[hidden],#streak[hidden],.classes[hidden],.choices[hidden],.choice[hidden]{display:none!important}
+#film{position:absolute;width:100%;height:100%;object-fit:contain}
+.replayHead{position:absolute;top:4%;display:flex;align-items:center;gap:12px;padding:9px 16px;color:white;background:#08172ce8;border-radius:12px;font-weight:700;font-size:clamp(12px,2vw,18px)}
+.replayHead strong{color:#ff6861;letter-spacing:.05em}
+#skipReplay{position:absolute;bottom:6%;font-size:clamp(14px,2vw,19px);padding:12px 22px;border-color:#ffcc43;color:#ffdf75}
+#replayProgress{position:absolute;bottom:0;left:0;width:100%;height:5px;transform-origin:left;background:#ffcf46}
+@media(max-aspect-ratio:117/100), (max-width:879px) and (min-height:569px){
+  #tanksClasses{bottom:14rem}
+  .classes button{font-size:clamp(10px,2.6vw,14px);padding:.38rem .45rem}
+  #tanks{min-height:13.98rem}
+  .exhibit .model{bottom:17.25rem;height:12rem}
+  .exhibit{height:38rem}
+}
+@media(min-width:580px) and (max-aspect-ratio:117/100){
+  .exhibit{height:41rem}.exhibit .model{height:15rem}
+}

@@ -4,11 +4,11 @@ import { randomInt } from 'node:crypto';
 import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WS from './vendor/node_modules/faye-websocket/lib/faye/websocket.js';
-import { MAPS, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
+import { mapIds, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
 import { options,MODES } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
 
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
+const mime={'.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml'};
 const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -104,8 +104,8 @@ export function createGameServer() {
         let room;
         if(m.type==='create'){
           if(rooms.size>=100)return error('Все комнаты заняты');
-          if(m.map===-1)m.map=randomInt(MAPS.length);
-          if(!Number.isInteger(m.map)||!MAPS[m.map]||!Number.isInteger(m.bots)||
+          if(m.map===-1)m.map=mapIds[randomInt(mapIds.length)];
+          if(!Number.isInteger(m.map)||!mapIds.includes(m.map)||!Number.isInteger(m.bots)||
             m.mode!==undefined&&(typeof m.mode!=='string'||!Object.hasOwn(MODES,m.mode))||
             m.password!==undefined&&(typeof m.password!=='string'||m.password.length>32))return error('Проверьте параметры боя');
           let code;

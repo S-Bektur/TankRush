@@ -3,14 +3,17 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve,basename} from 'node:path';
 import {TANKS} from '../shared/rules.mjs';
-const read=file=>readFileSync(file,'utf8');
+const read=file=>readFileSync(file,'utf8').replace(/^\uFEFF/,'');
 const url=file=>'data:image/'+(file.endsWith('.svg')?'svg+xml':'webp')+';base64,'+readFileSync('client/'+file).toString('base64');
 const assets=s=>s.replace(/art\/(icon\.svg|logo\.svg|canyon\.webp|0\.webp)/g,link=>url(link));
 const inline=(s)=>'data:text/javascript;base64,'+Buffer.from(s,'utf8').toString('base64');
 const imports={};
 for(const file of ['shared/rules.mjs','shared/modes.mjs','server/match.mjs','client/match-ui.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
-    'client/tracks.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
+    'client/tracks.mjs','client/replay.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
   let source=read(file);
+  if(file==='shared/rules.mjs'){
+    source=source.replace(/^import config from .*$/m,()=> 'const config='+JSON.stringify(JSON.parse(read('shared/settings.json')))+';');
+  }
   if(file==='client/ui.mjs'){
     const sprites=TANKS.map((_,n)=>url('art/'+n+'.webp'));
     source=source.replace("export const art=i=>'art/'+i+'.webp';",
@@ -21,7 +24,7 @@ for(const file of ['shared/rules.mjs','shared/modes.mjs','server/match.mjs','cli
       .replace(/  const configured=[\s\S]*?  socket=new WebSocket\(url\);/,'  socket=new Practice();')
       .replace(/history\.replaceState\([^\n]+/g,'')
       .replace(/^\$\('joinRoom'\).onclick=.*$/m,
-        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?0:map,bots:3});")
+        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?mapIds[0]:map,mode:$('mode').value,bots:$('mode').value==='survival'?0:$('mode').value==='duel'?1:3});")
       .replace(/const invite=new URLSearchParams[\s\S]+$/,'')
       .replace('Комната \'+battle.info.code+\' · Бой','Тренировка · Бой');
     if(source.includes('new WebSocket')||!source.includes('new Practice()'))throw Error('Practice entry point missing');

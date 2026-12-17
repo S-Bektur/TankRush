@@ -1,4 +1,4 @@
-import { ULTS, TANKS } from '../shared/rules.mjs';
+import { CLASSES, roster, settings, ULTS, TANKS } from '../shared/rules.mjs';
 
 export const $=id=>document.getElementById(id);
 const paths={
@@ -31,24 +31,47 @@ export const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="curren
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 export const tick='<span class="tick">'+icon('check')+'</span>';
 export const art=i=>'art/'+i+'.webp';
-const tones=['#1555bb','#ad1934','#34792b','#6016ab','#b43b10','#76510c','#2e7bb0','#283dcc','#932144','#566f29','#207687','#477b12','#694332'];
-export const tankShortcut=code=>['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','Backspace'].indexOf(code);
+const tones=['#1555bb','#ad1934','#34792b','#6016ab','#b43b10','#76510c','#2e7bb0','#283dcc','#932144','#566f29','#207687','#477b12','#694332','#006561'];
+export const tankShortcut=code=>['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','Backspace','BracketLeft'].indexOf(code);
 export function tankButtons(root,onPick){
-  root.innerHTML=TANKS.map((tank,i)=>'<button type="button" class="choice" style="--glow:'+tank.color+';--dark:'+tones[i]+'" data-kind="'+i+'" title="'+tank.name+' · '+tank.role+'"><span class="burst"></span><img src="'+art(i)+'" alt=""><b>'+tank.name+'</b>'+tick+'</button>').join('');
-  [...root.children].forEach((btn,i)=>btn.onclick=()=>onPick(i));
+  root.innerHTML=roster.map(i=>{const tank=TANKS[i];return '<button type="button" class="choice" style="--glow:'+tank.color+';--dark:'+tones[i]+'" data-kind="'+i+'" title="'+tank.name+' · '+tank.group+(CLASSES.includes(tank.role)?'':' · '+tank.role)+'"><span class="burst"></span><img src="'+art(i)+'" alt=""><b>'+tank.name+'</b>'+tick+'</button>'}).join('');
+  const buttons=[...root.children];
+  for(const btn of buttons)btn.onclick=()=>onPick(Number(btn.dataset.kind));
+  const filters=$(root.id+'Classes');
+  filters.replaceChildren();
+  function filter(group){
+    for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.group===group));
+    for(const b of buttons)b.hidden=!!group&&TANKS[b.dataset.kind].group!==group;
+  }
+  for(const group of ['',...CLASSES]){
+    const ids=roster.filter(i=>!group||TANKS[i].group===group);
+    if(!ids.length)continue;
+    const b=document.createElement('button');
+    b.type='button';b.dataset.group=group;
+    b.textContent=({'':'Все','Лёгкий':'Лёгкие','Средний':'Средние','Тяжёлый':'Тяжёлые'})[group]+' '+ids.length;
+    b.onclick=()=>{
+      filter(group);
+      if(root.id==='tanks'&&!buttons.some(btn=>!btn.hidden&&btn.getAttribute('aria-pressed')==='true'))onPick(ids[0]);
+    };
+    filters.append(b);
+  }
+  root.resetGroup=()=>filter('');
+  filter('');
 }
 export function mark(root,chosen){
-  [...root.children].forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===chosen)));
+  if(root.id==='tanks'&&root.querySelector('[data-kind="'+chosen+'"]')?.hidden)root.resetGroup();
+  for(const btn of root.children)btn.setAttribute('aria-pressed',String(Number(btn.dataset.kind)===chosen));
 }
 export function showTank(i){
   const t=TANKS[i];
   mark($('tanks'),i);
   const u=ULTS[i],hint=$('skillInfo');
   hint.firstElementChild.style.color=t.color;
-  hint.firstElementChild.textContent=u.icon+' '+u.name+' · ПКМ';
   hint.lastElementChild.textContent=u.info;
   $('tankName').textContent=t.name;
-  $('role').textContent=t.role;
+  $('role').textContent=t.group;
+  hint.firstElementChild.textContent=(CLASSES.includes(t.role)?'':t.role+' · ')+(settings.ults?u.icon+' '+u.name+' · ПКМ':'Ульты отключены');
+  if(!settings.ults)hint.lastElementChild.textContent='';
   $('hullRate').textContent=t.hullRate+'°/с';
   for(const key of ['accelTime','brakeTime']){
     $(key).textContent=t[key].toFixed(2).replace('.',',')+' с';

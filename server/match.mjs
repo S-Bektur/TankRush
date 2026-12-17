@@ -1,4 +1,4 @@
-import {MAPS,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
+import {roster,mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
 import {arenaMap,terrain,tiles,teams,ally} from '../shared/modes.mjs';
 
 const rand=n=>Math.floor(Math.random()*n);
@@ -32,10 +32,10 @@ export class Match{
       p.team=count(1)<=count(2)?1:2;
     }
     if(mode==='survival')p.team=p.bot?2:1;
-    Object.assign(p,{kills:0,deaths:0,damage:0,points:0,energy:0,boost:{power:0,armor:0,speed:0},out:false,boss:false,upgrade:false});
-    p.next=mode==='race'?0:mode==='chaos'?rand(TANKS.length):p.choice;
+    Object.assign(p,{streak:0,combo:0,lastKill:null,kills:0,deaths:0,damage:0,points:0,energy:0,boost:{power:0,armor:0,speed:0},out:false,boss:false,upgrade:false});
+    p.next=mode==='race'?roster[0]:mode==='chaos'?choose(roster):p.choice;
     room.spawn(p,now);
-    if(mode==='royale'&&this.start!==null&&now<this.start)p.shield=this.start+2000;
+    if(mode==='royale'&&this.start!==null&&now<this.start)p.shield=this.start+SHIELD;
     if(mode==='royale'&&this.start!==null&&now>=this.start){p.out=true;p.hp=0}
   }
   balance(p){
@@ -61,11 +61,11 @@ export class Match{
   kill(p,k,now,weapon){
     this.drop(p,now);
     if(this.oneLife){p.out=true;p.deadUntil=0}
-    if(this.mode==='chaos')p.next=rand(TANKS.length);
+    if(this.mode==='chaos')p.next=choose(roster);
     if(this.mode==='duel'){
       for(const q of this.room.players){
         q.hp=0;q.deadUntil=now+this.opt.respawn;q.activeUntil=0;q.energy=0;
-        if(q.bot)q.next=rand(TANKS.length);
+        if(q.bot)q.next=choose(roster);
       }
       this.room.bullets=[];this.room.fields=[];this.room.zones=[];
       if(!k.id)k=this.room.players.find(q=>q!==p)||k;
@@ -76,8 +76,9 @@ export class Match{
     if(this.mode==='team'&&++this.score[k.team-1]>=30)this.finish(label(k.team),now);
     if(this.mode==='chaos'&&k.kills>=30)this.finish(k.name,now);
     if(this.mode==='race'&&weapon===k.kind){
-      if(k.kind===TANKS.length-1){k.points=13;this.finish(k.name,now);return}
-      k.points=k.kind+1;k.next=k.points;
+      k.points=roster.indexOf(k.kind)+1;
+      if(k.points===roster.length){this.finish(k.name,now);return}
+      k.next=roster[k.points];
       if(k.hp){
         const ratio=k.hp/k.maxHp;
         k.kind=k.next;k.remaining=0;k.reload=now+350;k.activeUntil=0;k.rockets=0;
@@ -89,8 +90,9 @@ export class Match{
     if(this.result)return;
     const players=this.room.players.filter(p=>this.mode!=='survival'||!p.bot);
     const ranked=players.slice().sort((a,b)=>(this.mode==='royale'?Number(a.out)-Number(b.out):0)||b.points-a.points||b.kills-a.kills||b.damage-a.damage||a.deaths-b.deaths);
-    const pool=MAPS.map((_,i)=>i).filter(i=>i!==this.room.mapId);
-    const maps=Array.from({length:3},()=>pool.splice(rand(pool.length),1)[0]);
+    const pool=mapIds.filter(i=>i!==this.room.mapId);
+    if(!pool.length)pool.push(this.room.mapId);
+    const maps=Array.from({length:Math.min(3,pool.length)},()=>pool.splice(rand(pool.length),1)[0]);
     const mvp=ranked.find(p=>p.team&&label(p.team)===winner)||ranked[0];
     this.result={winner,maps,mvp:mvp?.name||'—',until:now+15000,
       rows:ranked.map(p=>[p.name,p.kills,p.deaths,p.damage,Math.floor(['hill','flag','race','duel'].includes(this.mode)?p.points:p.kills),p.team])};
@@ -127,7 +129,7 @@ export class Match{
     const count=Math.min(16,1+this.wave+room.humans);
     for(let i=0;i<count;i++){
       const boss=this.wave%5===0&&!i;
-      const p=room.add(boss?'БОСС':'Дрон '+(i+1),boss?1:rand(TANKS.length),now,true);
+      const p=room.add(boss?'БОСС':'Дрон '+(i+1),boss?(roster.includes(1)?1:roster[0]):choose(roster),now,true);
       if(p&&boss){p.boss=true;this.balance(p,now)}
     }
   }
@@ -140,7 +142,7 @@ export class Match{
       this.start=now+(mode==='royale'?(room.players.length<opt.cap?30000:10000):0);
       this.end=opt.minutes?this.start+opt.minutes*60000:0;
       if(mode==='survival')this.waveStart(now);
-      if(mode==='duel'||mode==='royale')for(const p of room.players)p.shield=this.start+2000;
+      if(mode==='duel'||mode==='royale')for(const p of room.players)p.shield=this.start+SHIELD;
     }
     if(now<this.start)return false;
     if(this.end&&now>=this.end){this.timeout(now);return false}
