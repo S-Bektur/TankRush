@@ -5,7 +5,7 @@ export const TANKS = [
     volley:[[-10,0],[10,0]]},
   {name:'Искра', hullRate:270, accelTime:0.32, brakeTime:0.16, turretSpeed:360, role:'Лёгкий', hp:95, speed:302, damage:15, reload:288, velocity:605, radius:22, color:'#b6f442'},
   {name:'Фантом', hullRate:145, accelTime:0.65, brakeTime:0.35, turretSpeed:180, role:'Плазма', hp:110, speed:188, damage:58, reload:1090, velocity:1400, radius:24, color:'#ce8bff'},
-  {name:'Вулкан', hullRate:160, accelTime:0.75, brakeTime:0.4, turretSpeed:210, role:'Залп веером', hp:195, speed:200, damage:150, reload:760, velocity:575, radius:26, color:'#ffad42',
+  {name:'Вулкан', hullRate:160, accelTime:0.75, brakeTime:0.4, turretSpeed:210, role:'Залп веером', hp:195, speed:200, damage:90, reload:760, velocity:575, radius:26, color:'#ffad42',
     volley:[[-8,-.145],[0,0],[8,.145]], preferredDistance:125},
   {name:'Шершень', hullRate:225, accelTime:0.42, brakeTime:0.22, turretSpeed:300, role:'Очередь', hp:115, speed:262, damage:42, reload:840, velocity:735, radius:23, color:'#ffda26',
     burst:3, burstGap:110, preferredDistance:270}
