@@ -1,0 +1,314 @@
+import { ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
+  center, cellOf, distance, clamp, touches, move, validTank, turnTurret } from '../shared/rules.mjs';
+
+const idle=()=>({x:0,y:0,a:0,fire:false});
+const botNames=['Бублик','Иней','Марс','Киви','Норд'];
+const rand=n=>Math.floor(Math.random()*n);
+const round=Math.round;
+
+function clearPath(map,from,to,r,shot) {
+  const steps=Math.ceil(distance(from,to)/13);
+  for(let i=1;i<=steps;i++) if(touches(map,from.x+(to.x-from.x)*i/steps,
+    from.y+(to.y-from.y)*i/steps,r,shot)) return false;
+  return true;
+}
+
+// Find a reachable steering point. Cut across corners only when the whole hull fits.
+function waypoint(map,bot,goal) {
+  const start=cellOf(bot.x,bot.y),end=cellOf(goal.x,goal.y);
+  const via=new Int16Array(COLS*ROWS).fill(-1);
+  via[start]=start;
+  const queue=[start];
+  for(let n=0;n<queue.length && via[end]===-1;n++) {
+    for(const next of map.exits[queue[n]]) if(via[next]===-1){
+      via[next]=queue[n];
+      queue.push(next);
+    }
+  }
+  if(via[end]===-1)return center(start);
+  const route=[];
+  for(let i=end;i!==start;i=via[i])route.push(center(i));
+  for(const point of route.slice(-4)){
+    if(clearPath(map,bot,point,TANKS[bot.kind].radius+0.1,false))return point;
+  }
+  return center(start);
+}
+
+const hidden=(p,now)=>p.kind===3&&p.activeUntil>now;
+const gain=(p,n)=>{p.energy=Math.min(100,p.energy+n);if(p.energy>99.999999)p.energy=100};
+
+// Retain scoreboard entries without exposing cloaked coordinates.
+export function forViewer(state,id){
+  const masked=new Set(state.players.filter(p=>p.id!==id&&p.kind===3&&p.active).map(p=>p.id));
+  if(!masked.size)return state;
+  return {...state,players:state.players.map(p=>masked.has(p.id)?
+    {id:p.id,name:p.name,kind:p.kind,bot:p.bot,kills:p.kills,deaths:p.deaths,hidden:true}:p),
+    events:state.events.filter(([type,a,b,c,d])=>!masked.has(type==='hit'?d:a)||!['heal','hit','ult','fire'].includes(type))};
+}
+
+function think(room,bot,now){
+  if(now<bot.rethink) return;
+  bot.rethink=now+125+rand(85);
+  const targets=room.players.filter(t=>t!==bot&&t.hp>0&&!hidden(t,now)).sort((a,b)=>distance(a,bot)-distance(b,bot));
+  if(!targets.length){
+    bot.input=idle();
+    return;
+  }
+  const visible=targets.find(t=>distance(t,bot)<645 && clearPath(room.map,bot,t,6,true));
+  const enemy=visible||targets[0],d=distance(enemy,bot);
+  const dx=enemy.x-bot.x,dy=enemy.y-bot.y;
+  const error=.16*Math.sin(now*.003+bot.id*14)+.05*(Math.random()-.5);
+  const aim=Math.atan2(dy,dx)+error;
+  const fire=!!visible && now>=bot.ready && now>=enemy.shield;
+  if(visible&&bot.energy>=100&&enemy.shield<=now&&
+    (bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
+  const health=room.map.heals.find((h,i)=>bot.hp<TANKS[bot.kind].hp*.35 &&
+    room.healAt[i]<=now && distance(bot,h)<325);
+  if(visible && d<360 && !health){
+    const side=Math.sin(now*.002+bot.id)>.2?.48:-.48;
+    const preferred=TANKS[bot.kind].preferredDistance??205;
+    const towards=d<preferred-55?-.55:d>preferred+55?.5:0;
+    bot.input={x:(dx*towards-dy*side)/d,y:(dy*towards+dx*side)/d,a:aim,fire};
+  } else {
+    const p=waypoint(room.map,bot,health||enemy);
+    const len=Math.max(distance(bot,p),1);
+    bot.input={x:(p.x-bot.x)/len*.8,y:(p.y-bot.y)/len*.8,a:aim,fire};
+  }
+}
+
+export class Arena {
+  constructor(code,mapId,isPrivate=false) {
+    this.code=code;
+    this.mapId=mapId;
+    this.map=MAPS[mapId];
+    this.private=isPrivate;
+    this.players=[];
+    this.bullets=[];this.zones=[];
+    this.events=[];
+    this.healAt=this.map.heals.map(()=>0);
+    this.nextId=1;
+  }
+  get humans(){return this.players.filter(p=>!p.bot).length}
+  addBots(count,now){
+    for(let i=0;i<count;i++) this.add(botNames[i],(i+1)%TANKS.length,now,true);
+  }
+  add(name,kind,now,bot=false){
+    if(this.players.length>=MAX_PLAYERS) {
+      const extra=this.players.find(p=>p.bot);
+      if(!extra||bot)return null;
+      this.remove(extra);
+    }
+    const player={id:this.nextId++,name,kind,next:kind,kills:0,deaths:0,energy:0,bot};
+    this.players.push(player);
+    this.spawn(player,now);
+    return player;
+  }
+  remove(p){
+    this.players=this.players.filter(o=>o!==p);
+    this.bullets=this.bullets.filter(b=>b.owner!==p);
+    this.zones=this.zones.filter(z=>z.owner!==p);
+  }
+  spawn(p,now) {
+    // Sample points far from active players, with room to maneuver at the edges.
+    const choices=this.map.open;
+    let best=-Infinity, loc;
+    const others=this.players.filter(q=>q!==p && q.hp>0);
+    const offset=rand(choices.length);
+    for(let k=0;k<choices.length;k++){
+      const i=choices[(offset+k)%choices.length],point=center(i);
+      const separation=others.reduce((v,q)=>Math.min(v,distance(point,q)),680);
+      if(separation<2*CELL)continue;
+      const wall=i%COLS===0||i%COLS===COLS-1||i<COLS||i>=(ROWS-1)*COLS;
+      const score=separation+rand(135)-(wall?240:0)+(this.map.exits[i].length-4)*32;
+      if(score>best){best=score;loc=point}
+    }
+    const a=Math.atan2(ROWS*CELL/2-loc.y,COLS*CELL/2-loc.x);
+    Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
+      activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
+  }
+  select(p,kind,now){
+    if(p.hp!==0 || p.deadUntil<=now || !validTank(kind))return false;
+    p.next=kind;
+    return true;
+  }
+  control(p,msg,now){
+    if(!p.hp||![msg.x,msg.y,msg.a].every(Number.isFinite))return;
+    if(msg.ult===true&&p.energy>=100)p.request=true;
+    p.updated=now;
+    p.input={x:clamp(msg.x,-1,1),y:clamp(msg.y,-1,1),a:clamp(msg.a,-Math.PI,Math.PI),fire:msg.fire===true};
+    if(p.input.fire)p.tap=true;
+  }
+  activate(p,now){
+    p.request=false;
+    if(p.energy<100||p.activeUntil>now)return;
+    const targets=this.players.filter(q=>q!==p&&q.hp&&!hidden(q,now))
+      .sort((a,b)=>distance(a,p)-distance(b,p));
+    if(p.kind===5&&!targets.length)return;
+    p.energy=0;
+    p.shield=0;
+    p.activeUntil=now+ULTS[p.kind].ms;
+    this.events.push(['ult',p.id,p.kind,round(p.x),round(p.y)]);
+    switch(p.kind){
+      case 0: if(p.reload>now)p.reload=now+(p.reload-now)/2;break;
+      case 1:{
+        const heal=Math.min(40,TANKS[1].hp-p.hp);
+        p.hp+=heal;
+        if(heal)this.events.push(['heal',p.id,heal,round(p.x),round(p.y)]);
+        break;
+      }
+      case 2:p.rammed.clear();break;
+      case 4:
+        for(let i=0;i<12;i++)this.special(p,p.a+(i-5.5)*.12,now);
+        break;
+      case 5:
+        p.targets=targets.map(t=>t.id);
+        p.rockets=6;p.launch=now;
+    }
+  }
+  special(p,a,now,target){
+    const rocket=p.kind===5,speed=rocket?420:500;
+    this.bullets.push({id:this.nextId++,owner:p,kind:p.kind,special:true,target,
+      x:p.x,y:p.y,vx:speed*Math.cos(a),vy:speed*Math.sin(a),
+      damage:rocket?18:15,until:now+(rocket?2400:850)});
+  }
+  hurt(p,owner,damage,now,x=round(p.x),y=round(p.y)){
+    if(!p.hp||p.shield>now)return;
+    const amount=Math.min(p.hp,p.kind===1&&p.activeUntil>now?Math.round(damage*.2):damage);
+    p.hp-=amount;
+    gain(owner,amount*.2);
+    gain(p,amount*.1);
+    this.events.push(['hit',x,y,amount,p.id,owner.id]);
+    if(!p.hp){
+      owner.kills++;gain(owner,15);
+      p.deaths++;p.deadUntil=now+RESPAWN;
+      p.energy/=2;p.activeUntil=0;p.rockets=0;
+      p.input=idle();p.tap=p.request=false;
+      this.events.push(['out',p.id,owner.id,round(p.x),round(p.y),p.name,owner.name]);
+    }
+  }
+  fire(p,now){
+    const ambush=hidden(p,now);
+    if(ambush)p.activeUntil=0;
+    const spec=TANKS[p.kind],co=Math.cos(p.a),si=Math.sin(p.a);
+    p.shield=0;
+    if(!p.remaining){
+      p.reload=now+spec.reload*(p.kind===0&&p.activeUntil>now?.5:1)*(p.bot?1.32:1);
+      p.remaining=spec.burst;
+      p.nextShot=now;
+    }
+    p.remaining--;
+    p.nextShot+=spec.burstGap;
+    // The renderer and server share the same lateral offsets and angle deltas.
+    for(const [off,delta] of spec.volley){
+      const direction=p.a+delta;
+      this.bullets.push({id:this.nextId++,x:p.x-off*si,y:p.y+off*co,
+        vx:Math.cos(direction)*spec.velocity,vy:Math.sin(direction)*spec.velocity,
+        owner:p,kind:p.kind,damage:spec.damage*(ambush?2:1)/(spec.volley.length*spec.burst),until:now+1600});
+    }
+    this.events.push(['fire',p.id,round(p.x),round(p.y),p.a,p.kind]);
+  }
+  // A short substep also catches impacts close to a corner or after a slow frame.
+  advance(b,now,dt){
+    const ignite=()=>{
+      if(b.special&&b.kind===4)this.zones.push({x:round(b.x),y:round(b.y),owner:b.owner,until:now+4000,next:now+500});
+    };
+    if(now>=b.until){ignite();return false}
+    if(b.target){
+      const t=this.players.find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
+      if(!t)b.target=null;
+      else{
+        const a=rotateToward(Math.atan2(b.vy,b.vx),Math.atan2(t.y-b.y,t.x-b.x),175,dt);
+        b.vx=420*Math.cos(a);b.vy=420*Math.sin(a);
+      }
+    }
+    const sub=Math.max(1,Math.ceil(TANKS[b.kind].velocity*dt/8));
+    for(let n=0;n<sub;n++){
+      b.x+=b.vx*dt/sub;
+      b.y+=b.vy*dt/sub;
+      const x=round(b.x),y=round(b.y);
+      if(touches(this.map,b.x,b.y,5,true)){
+        ignite();this.events.push(['pop',x,y,b.kind]);
+        return false;
+      }
+      for(const p of this.players){
+        if(p.hp<=0||p===b.owner||distance(p,b)>TANKS[p.kind].radius+5)continue;
+        ignite();
+        if(p.shield>now)this.events.push(['pop',x,y,3]);
+        else this.hurt(p,b.owner,b.damage,now,x,y);
+        return false;
+      }
+    }
+    return true;
+  }
+  tick(now,dt){
+    for(const p of this.players){
+      if(p.hp===0) {
+        if(now>=p.deadUntil)this.spawn(p,now);
+        continue;
+      }
+      if(p.bot)think(this,p,now);
+      else if(now-p.updated>420)p.input={...idle(),a:p.a};
+      const {x,y,a,fire}=p.input;
+      if(p.request)this.activate(p,now);
+      else gain(p,.5*dt);
+      const active=p.activeUntil>now;
+      p.a=turnTurret(p.a,a,p.kind,dt*(active&&p.kind===0?1.5:1));
+      if(active&&p.kind===2&&(x||y||p.driveSpeed)){
+        for(const q of this.players){
+          if(q===p||!q.hp||q.shield>now||p.rammed.has(q.id))continue;
+          const dx=q.x-p.x,dy=q.y-p.y;
+          if(dx*Math.cos(p.body)+dy*Math.sin(p.body)>0&&
+            distance(p,q)<=TANKS[q.kind].radius+22+Math.max(1,p.driveSpeed*dt)){
+            p.rammed.add(q.id);this.hurt(q,p,35,now);
+          }
+        }
+      }
+      move(this.map,p,x,y,dt,this.players,active);
+      while(p.rockets&&now>=p.launch){
+        const id=p.targets[(6-p.rockets)%p.targets.length];
+        const target=this.players.find(q=>q.id===id&&q.hp&&!hidden(q,now));
+        const angle=target?Math.atan2(target.y-p.y,target.x-p.x):p.a;
+        this.special(p,angle+(p.rockets%2?.32:-.32),now,target?.id);
+        p.launch+=150;p.rockets--;
+      }
+      // Bots hold fire until aligned. Players can fire during a turn.
+      // A tap commits the burst. Re-sample position and turret for each round.
+      if(p.remaining){
+        if(now>=p.nextShot)this.fire(p,now);
+      }else if((fire||p.tap)&&now>=p.reload&&(!p.bot||Math.cos(a-p.a)>=Math.cos(.08)))this.fire(p,now);
+      p.tap=false;
+      const max=TANKS[p.kind].hp;
+      if(p.hp<max) this.map.heals.forEach((h,i)=>{
+        if(this.healAt[i]<=now && distance(h,p)<TANKS[p.kind].radius+12){
+          const heal=Math.min(45,max-p.hp);
+          p.hp+=heal;gain(p,5);
+          this.healAt[i]=now+12500;
+          this.events.push(['heal',p.id,heal,round(p.x),round(p.y)]);
+        }
+      });
+    }
+    // Overlapping flames from the same salvo never multiply the burn rate.
+    for(const z of this.zones){
+      if(now<z.next||z.next>z.until)continue;
+      z.next+=500;
+      for(const q of this.players){
+        if(q===z.owner||!q.hp||distance(z,q)>46||q.burnUntil>z.next-500||!clearPath(this.map,z,q,1,true))continue;
+        this.hurt(q,z.owner,5,now);q.burnUntil=z.next;
+      }
+    }
+    this.zones=this.zones.filter(z=>z.until>now);
+    this.bullets=this.bullets.filter(b=>this.advance(b,now,dt));
+  }
+  snapshot(now){
+    const left=t=>Math.max(0,Math.ceil(t-now));
+    const state={type:'state',t:round(now),heals:this.healAt.map(t=>t<=now),
+      players:this.players.map(p=>({id:p.id,kind:p.kind,next:p.next,name:p.name,bot:p.bot,
+        x:round(p.x),y:round(p.y),a:+p.a.toFixed(3),body:+p.body.toFixed(3),
+        energy:Math.floor(p.energy),active:left(p.activeUntil),hp:p.hp,kills:p.kills,deaths:p.deaths,shield:left(p.shield),wait:left(p.deadUntil),reload:left(p.reload)})),
+      zones:this.zones.map(z=>[z.x,z.y,left(z.until)]),
+      bullets:this.bullets.map(b=>[b.id,round(b.x),round(b.y),b.kind,round(b.vx),round(b.vy),!!b.special]),
+      events:this.events};
+    this.events=[];
+    return state;
+  }
+}
