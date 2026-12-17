@@ -2,7 +2,7 @@ import { ULTS, TANKS, MAPS, RESPAWN, W,H,clamp,distance,validTank,turnTurret,rot
 import { $, tankButtons, tankShortcut, mark, art, sound, save, showTank } from './ui.mjs';
 import { makeGround, oval, rect } from './terrain.mjs';
 import { Tracks } from './tracks.mjs';
-import { tank, label, shot, pack, shotColors } from './sprites.mjs';
+import { barrelLengths, tank, label, shot, pack, shotColors } from './sprites.mjs';
 
 import {arenaMap,ally} from '../shared/modes.mjs';
 import {hud,groundFX,flags,weather} from './match-ui.mjs';
@@ -21,7 +21,7 @@ function scenery(ground){
   ctx.fillStyle='#06142c99';
   ctx.fillRect(0,0,full.width,full.height);
   ctx.shadowColor='#000a';ctx.shadowBlur=28;
-  ctx.drawImage(ground,border,border);
+  ctx.drawImage(ground,border,border,W,H);
   return full;
 }
 
@@ -30,7 +30,8 @@ export class Battle {
     this.info=info;
     this.send=send;
     this.round=info.round||1;this.map=arenaMap(info.map,info.mode);
-    this.ground=makeGround(this.map);
+    const pixels=window.innerWidth*Math.min(2,window.devicePixelRatio||1);
+    this.ground=makeGround(this.map,pixels>1550?2:pixels>1060?1.5:1);
     this.scene=scenery(this.ground);
     this.canvas=$('arena');
     this.ctx=this.canvas.getContext('2d',{alpha:false});
@@ -297,7 +298,17 @@ export class Battle {
       }
     }else if(type==='fire'){
       const p=this.views.get(a);
-      if(p)p.kick=1;
+      if(p){
+        p.kick=1;
+        const dx=Math.cos(p.a),dy=Math.sin(p.a);
+        const muzzle=barrelLengths[p.kind]*TANKS[p.kind].radius/25;
+        for(let i=0;i<(p.kind===5?1:4);i++){
+          const life=.23+.06*i,drift=Math.random()*35-17;
+          this.fx.push({x:p.x+dx*muzzle,y:p.y+dy*muzzle,
+            vx:dx*(95-15*i)+dy*drift,vy:dy*(95-15*i)-dx*drift-14,
+            r:4+i,life,max:life,smoke:true});
+        }
+      }
       const own=a===this.info.id;
       const level=own?1:clamp(1-Math.hypot(b-this.me.x,c-this.me.y)/700,.02,.56);
       sound(f===5?'hornet':f===4?'volcano':f===3?'plasma':'fire',level);
@@ -336,7 +347,12 @@ export class Battle {
       p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
       const a=Math.max(0,p.life/p.max);
       c.globalAlpha=Math.min(1,a*2);
-      if(p.text){
+      if(p.smoke){
+        c.globalAlpha=a*.52;
+        const r=p.r*(2.1-a*1.6);
+        oval(c,p.x,p.y,r,r*.88,'#8b766a');
+        oval(c,p.x-1,p.y-2,r*.92,r*.78,'#fff3db');
+      }else if(p.text){
         c.font='900 21px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
         c.lineWidth=4;c.strokeStyle='#24172f';c.strokeText(p.text,p.x,p.y);
         c.fillStyle=p.color;c.fillText(p.text,p.x,p.y);
@@ -375,7 +391,9 @@ export class Battle {
     const sc=this.zoom*this.dpr;
     c.setTransform(sc,0,0,sc,Math.round(sc*(-this.cam.x+shake())),Math.round(sc*(-this.cam.y+shake())));
     c.lineCap='round';c.lineJoin='round';
-    c.drawImage(this.scene,-border,-border);
+    if(this.cam.x<6||this.cam.y<6||this.cam.x+this.vw>W-6||this.cam.y+this.vh>H-6)
+      c.drawImage(this.scene,-border,-border);
+    c.drawImage(this.ground,0,0,W,H);
     this.tracks.draw(c,now);
     groundFX(c,m,now);
     for(const [type,x,y,r,delay,left,id] of this.state.fields){

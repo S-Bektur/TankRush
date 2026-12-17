@@ -106,8 +106,17 @@ export function groundFX(c,m,now,mini=false){
     for(const b of m.bridges){
       const {x,y}=b;
       if(!b.hp){rect(c,x-41,y-41,82,82,0,'#28afd3');continue}
-      for(let i=-4;i<=4;i++)rect(c,x+i*9-4,y-39,8,78,1,'#c58745','#825229',1);
+      for(let i=-4;i<=4;i++){
+        const u=x+i*9;
+        rect(c,u-4,y-39,8,78,1,i%2?'#bb7436':'#d88d44','#713819',1);
+        line(c,u-3,y-36,u-3,y+36,1.3,'#ffcb72');
+        line(c,u+1,y-25+i,u+2,y+8+i,1,'#965628');
+      }
       for(const s of [-33,33])line(c,x-40,y+s,x+40,y+s,5,'#774225');
+      for(const s of [-33,33]){
+        line(c,x-40,y+s-2,x+40,y+s-2,1.6,'#ffdf98');
+        for(let i=-36;i<40;i+=18)oval(c,x+i,y+s,1.8,1.8,'#ffedbe','#452c24',1);
+      }
       if(b.hp<4)line(c,x-25,y,x-25+b.hp*13,y,5,'#f84');
     }
     for(const {x,y} of m.platforms){
@@ -118,6 +127,9 @@ export function groundFX(c,m,now,mini=false){
       rect(c,x-18,y-19,36,43,8,'#d53225','#481e21',3);
       oval(c,x,y-14,17,9,'#ff7453','#611a21',3);
       line(c,x-16,y+9,x+16,y+9,7,'#ffeb8d');
+      line(c,x-13,y-4,x-13,y+18,3,'#ffaf7e');
+      line(c,x+13,y-4,x+13,y+18,4,'#952121');
+      oval(c,x,y-15,13,6,'#df3b21','#ffbb75',1);
       oval(c,x+6,y-14,4,3,'#391c24');
     }
   }

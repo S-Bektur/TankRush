@@ -39,7 +39,7 @@ function prepareMaps(){
     btn.className='mapPick';
     btn.innerHTML='<canvas width="460" height="300"></canvas><strong>'+world.name+'</strong>'+tick;
     const ctx=btn.firstChild.getContext('2d');
-    const ground=makeGround(world);
+    const ground=makeGround(world,.25);
     ctx.drawImage(ground,0,0,460,300);
     btn.onclick=()=>chooseMap(i);
     root.append(btn);
