@@ -3,7 +3,7 @@ export const ULTS=[
   {name:'Перегрузка',icon:'ϟ',ms:15000,speed:1.3,info:'Удвоенная скорострельность, +30% к скорости и +50% к повороту башни на 6 с.'},
   {name:'Крепость',icon:'⬡',ms:15000,speed:.6,info:'+40 здоровья, на 5 с урон снижен на 80%, скорость — на 40%.'},
   {name:'Форсаж',icon:'»',ms:10000,speed:1.8,info:'На 5 с скорость +80%, разгон ×3, поворот +70%. Таран наносит 35 урона каждому врагу один раз.'},
-  {name:'Призрак',icon:'◐',ms:30000,speed:1.25,info:'Невидимость и +25% к скорости на 5 с. Выстрел наносит двойной урон и снимает маскировку.'},
+  {name:'Призрак',icon:'◐',ms:15000,speed:1.25,info:'Невидимость и +25% к скорости на 5 с. Выстрел наносит двойной урон и снимает маскировку.'},
   {name:'Огненный шторм',icon:'✹',ms:2000,info:'12 огненных шаров по 15 урона. Огонь наносит 10 урона в секунду в течение 4 с.'},
   {name:'Ракетный рой',icon:'✦',ms:2000,info:'6 самонаводящихся ракет по 18 урона. От них можно уйти за укрытие.'}
 ];
@@ -12,8 +12,8 @@ export const TANKS = [
   {name:'Титан', hullRate:100, accelTime:0.95, brakeTime:0.55, turretSpeed:120, role:'Тяжёлый', hp:205, speed:152, damage:80, reload:915, velocity:1200, radius:29, color:'#ff6757',
     volley:[[-10,0],[10,0]]},
   {name:'Искра', hullRate:270, accelTime:0.32, brakeTime:0.16, turretSpeed:360, role:'Лёгкий', hp:95, speed:302, damage:15, reload:288, velocity:605, radius:22, color:'#b6f442'},
-  {name:'Фантом', hullRate:145, accelTime:0.65, brakeTime:0.35, turretSpeed:180, role:'Плазма', hp:110, speed:188, damage:58, reload:1090, velocity:905, radius:24, color:'#ce8bff'},
-  {name:'Вулкан', hullRate:160, accelTime:0.75, brakeTime:0.4, turretSpeed:210, role:'Залп веером', hp:155, speed:200, damage:54, reload:760, velocity:575, radius:26, color:'#ffad42',
+  {name:'Фантом', hullRate:145, accelTime:0.65, brakeTime:0.35, turretSpeed:180, role:'Плазма', hp:110, speed:195, damage:58, reload:1090, velocity:905, radius:24, color:'#ce8bff'},
+  {name:'Вулкан', hullRate:160, accelTime:0.75, brakeTime:0.2, turretSpeed:210, role:'Залп веером', hp:155, speed:200, damage:90, reload:760, velocity:575, radius:26, color:'#ffad42',
     volley:[[-8,-.145],[0,0],[8,.145]], preferredDistance:125},
   {name:'Шершень', hullRate:225, accelTime:0.42, brakeTime:0.22, turretSpeed:300, role:'Очередь', hp:115, speed:262, damage:42, reload:840, velocity:735, radius:23, color:'#ffda26',
     burst:3, burstGap:110, preferredDistance:270}
