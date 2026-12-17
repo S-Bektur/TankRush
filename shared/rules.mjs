@@ -47,7 +47,7 @@ export const TANKS = [
   {name:'Шершень', role:'Очередь', radius:23, color:'#ffda26',
     burst:3, burstGap:110, preferredDistance:270},
   {name:'Ледник',role:'Криопушка',radius:27,color:'#90edff'},
-  {name:'Зевс',role:'Цепной разряд',radius:24,color:'#68aaff'},
+  {name:'Тесла',role:'Цепной разряд',radius:24,color:'#68aaff'},
   {name:'Жнец',role:'Вампир',radius:23,color:'#ff5476'},
   {name:'Сапёр',role:'Гранатомёт',radius:27,color:'#cfda69'},
   {name:'Зеркало',role:'Рикошет',radius:25,color:'#5fffe3'},
