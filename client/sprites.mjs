@@ -16,9 +16,12 @@ const palettes=[
   ['#bccfde','#ffffff','#578295','#14cecf','#43fff5'],
   ['#293526','#597638','#17231d','#c6ff00','#aaff13'],
   ['#515663','#9ca9b5','#313542','#ff952d','#ffe9ad'],
-  ['#00aaa9','#43ffea','#075671','#eeffff','#35fff6']
+  ['#00aaa9','#43ffea','#075671','#eeffff','#35fff6'],
+  ['#ef2679','#ff9fcf','#8d1559','#fff6ff','#ff71bd'],
+  ['#109d53','#64fa84','#125246','#ffffff','#81ff7a'],
+  ['#38466d','#8899ca','#141f3c','#ffb421','#ff8a1b']
 ];
-export const barrelLengths=[39,34,34,46,34,44,40,36,43,31,43,36,32,42];
+export const barrelLengths=[39,34,34,46,34,44,40,36,43,31,43,36,32,42,44,36,35];
 export const shotColors=palettes.map(p=>p[4]);
 function star(c){
   const arr=[];
@@ -108,6 +111,12 @@ export function tank(c,p,time,own){
       rect(c,-19,y-5,29,10,4,mark,outline,2);
       for(const x of [-14,-6,3])line(c,x,y-4,x,y+4,2.5,k===7?'#2484ff':shade);
     }
+    if(k===14)shape(c,[-16,y,-29,y+10*s,0,y+4*s,13,y-3*s],mark,outline,1.4);
+    if(k===15){
+      rect(c,-19,y-4,22,8,3,ammo,outline,1.4);
+      for(const x of [-15,-4])line(c,x,y-4,x,y+4,2,shade);
+    }
+    if(k===16)for(const u of [-15,-5,5,15])line(c,u,y-3,u+4,y+3,4,mark);
     if(k===13){
       shape(c,[-24,y+6*s,-15,y-4*s,20,y-3*s,11,y+3*s],shade,outline,1);
       for(let u=-13;u<10;u+=5)line(c,u,y+1,u+3,y-2,2,light);
@@ -124,6 +133,10 @@ export function tank(c,p,time,own){
     line(c,-25,y-1.5,-25,y+1.5,1.5,'#fff691');
     flare(c,23,sign*12,7,ammo);
   }
+  if(k===16){
+    shape(c,[22,-24,30,-25,34,0,30,25,22,24,26,0],'#8998b5',outline,2);
+    for(const j of [-18,-9,0,9,18])line(c,26,j,31,j,2.6,mark);
+  }
   oval(c,0,2,20,18,'#070a2499');
   oval(c,0,0,19,17,shade,outline,1.5);
   c.restore();
@@ -134,7 +147,7 @@ export function tank(c,p,time,own){
     c.save();
     c.translate(0,offset/sc);
     c.rotate(delta);
-    const v=0,r=k===13?4:k===12?11:k===9?8:k===6?7:k===5?3.8:k===4?3.45:k===2?4:5;
+    const v=0,r=k===16?9:k===14?3.5:k===13?4:k===12?11:k===9?8:k===6?7:k===5?3.8:k===4?3.45:k===2?4:5;
     rect(c,6,v-r+3,len-5,2*r,2,'#17243d55');
     rect(c,8,v-r,len-8,r*2,1.7,shade,outline,2.6);
     rect(c,10,v-r+1,len-11,r-1,1.2,light);
@@ -178,7 +191,7 @@ export function tank(c,p,time,own){
     [-19,0,-8,-16,12,-14,18,-6,18,6,12,14,-8,16],
     [-18,-8,-8,-17,9,-17,17,-13,17,13,9,17,-8,17,-18,8],
     [-18,-6,-11,-15,6,-15,17,-6,17,6,6,15,-11,15,-18,6]
-  ][[0,1,2,3,4,5,0,4,2,1,3,5,1,2][k]];
+  ][[0,1,2,3,4,5,0,4,2,1,3,5,1,2,2,0,1][k]];
   c.save();c.translate(0,3);shape(c,base,shade,outline,2.7);c.restore();
   shape(c,base,enamel(c,-5,-16,10,32,'#ffffff',light,color,shade,outline),outline,2);
   const plate=base.map(v=>v*.84);
@@ -214,6 +227,9 @@ export function tank(c,p,time,own){
       }
       c.restore();
     }
+    if(k===14)for(const j of [-1,0,1])shape(c,[-9,j*4+3,6-j*2,j*4-3,2,j*4+1],mark);
+    if(k===15){rect(c,-9,-3,18,6,1,mark);rect(c,-3,-9,6,18,1,mark)}
+    if(k===16)shape(c,[-10,6,-3,-8,1,-2,5,-5,10,6],mark);
     if(k===12)for(const i of [-5,0,5])rect(c,i-1.5,-7,3,14,1,mark);
   }
   if(k===0)star(c);

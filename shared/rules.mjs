@@ -22,7 +22,7 @@ export function enabledKeys(section,names){
   if(!ids.length)bad(section,'хотя бы один включённый вариант');
   return ids;
 }
-keys(config,['Игра','Танки','Режимы','Карты'],'Настройки');
+keys(config,['Игра','Танки','Режимы','Карты','Классы по режимам'],'Настройки');
 const game=config['Игра'];
 keys(game,['Ульты','Аптечки','Камера смерти','Серии убийств','Интервал серии (сек)','Неудержимый (убийств)','Защита при появлении (сек)','Возрождение по умолчанию (сек)'],'Игра');
 export const settings={
@@ -32,6 +32,7 @@ export const settings={
   shield:1000*num(game,'Защита при появлении (сек)',0,30,false),
   respawn:num(game,'Возрождение по умолчанию (сек)',3,30)
 };
+export const modeClasses=config['Классы по режимам']??{};
 const fields=['Включён','Класс','Броня','Урон за снаряд','Скорость','Перезарядка (мс)','Поворот башни','Поворот корпуса','Разгон (сек)','Торможение (сек)'];
 if(!config['Танки'])bad('Танки','объект');
 // Rules and geometry are shared. Only the server advances the simulation.
@@ -49,7 +50,10 @@ export const ULTS=[
   {name:'Отражение',icon:'◇',ms:7000,info:'Снаряды дважды отскакивают от стен. На 7 с возвращает входящие снаряды отправителю.'},
   {name:'Заражение',icon:'☣',ms:10000,info:'Снаряды отравляют на 4 с. В течение 10 с танк оставляет за собой облака яда.'},
   {name:'Бомбардировка',icon:'⌖',ms:3000,info:'Стреляет через стены в точку прицела. Ульта вызывает 15 ударов вокруг неё.'},
-  {name:'Циклон',icon:'🌀',ms:6000,radius:115,info:'На 6 с отклоняет летящие к вам вражеские снаряды в радиусе 115. Не действует на молнии, мины и артиллерию.'}
+  {name:'Циклон',icon:'🌀',ms:6000,radius:115,info:'На 6 с отклоняет летящие к вам вражеские снаряды в радиусе 115. Не действует на молнии, мины и артиллерию.'},
+  {name:'Шквал',icon:'➤',ms:0,info:'Очередь из двух выстрелов. Ульта выпускает 16 снарядов по кругу, по 18 урона.'},
+  {name:'Ремонтный импульс',icon:'✚',ms:0,info:'Восстанавливает до 55 брони себе и союзникам в радиусе 245. Не воскрешает.'},
+  {name:'Ударная волна',icon:'◉',ms:0,info:'Наносит 45 урона врагам в радиусе 205 и замедляет на 3 с. Стены блокируют волну.'}
 ];
 export const TANKS = [
   {name:'Шторм', role:'Средний', radius:25, color:'#44baff'},
@@ -68,7 +72,10 @@ export const TANKS = [
   {name:'Зеркало',role:'Рикошет',radius:25,color:'#5fffe3'},
   {name:'Химера',role:'Яд',radius:25,color:'#98ff33'},
   {name:'Голиаф',role:'Артиллерия',radius:30,color:'#ffac71',preferredDistance:430},
-  {name:'Вихрь',role:'Перехватчик',radius:23,color:'#22eddb',volley:[[-7,0],[7,0]],preferredDistance:225}
+  {name:'Вихрь',role:'Перехватчик',radius:23,color:'#22eddb',volley:[[-7,0],[7,0]],preferredDistance:225},
+  {name:'Стриж',role:'Разведчик',radius:21,color:'#ff639d',burst:2,burstGap:85,preferredDistance:175},
+  {name:'Медик',role:'Поддержка',radius:25,color:'#35eb8b',preferredDistance:230},
+  {name:'Бастион',role:'Штурмовой',radius:30,color:'#ff8b31',preferredDistance:155}
 ].map(spec=>{
   const t={volley:[[0,0]],burst:1,burstGap:0,...spec};
   const label='Танки / '+t.name;

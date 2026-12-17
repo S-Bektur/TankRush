@@ -92,7 +92,7 @@ export function createGameServer() {
         if(now-c.lastList<250)return;
         c.lastList=now;
         send(c,{type:'list',rooms:[...rooms.values()].filter(r=>!r.private).slice(-80).reverse().map(r=>({
-          code:r.code,map:r.mapId,mode:r.opt.mode,cap:r.opt.cap,locked:!!r.password,count:r.humans,host:r.players.find(p=>!p.bot).name
+          code:r.code,classes:r.opt.classes,map:r.mapId,mode:r.opt.mode,cap:r.opt.cap,locked:!!r.password,count:r.humans,host:r.players.find(p=>!p.bot).name
         }))});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
@@ -123,11 +123,12 @@ export function createGameServer() {
           if(room.opt.mode==='royale'&&room.match.start!==null&&now>=room.match.start)return error('Битва уже началась. Дождитесь следующего матча');
           if(room.humans>=room.opt.cap)return error('В комнате нет свободных мест');
         }
-        c.player=room.add(name,m.kind,now);
+        const selected=room.opt.kinds.includes(m.kind)?m.kind:room.opt.kinds[0];
+        c.player=room.add(name,selected,now);
         if(!c.player)return error('В комнате нет свободных мест');
         c.room=room;
         if(m.type==='create')room.addBots(m.bots,now);
-        send(c,{type:'joined',mode:room.opt.mode,map:room.mapId,code:room.code,id:c.player.id});
+        send(c,{type:'joined',kinds:room.opt.kinds,selected,mode:room.opt.mode,map:room.mapId,code:room.code,id:c.player.id});
         break;
       }
     }

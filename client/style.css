@@ -415,3 +415,23 @@ p,#error{font:normal 1.01rem/1.47 var(--text);color:#c8dcf8;margin:1rem 0 0}
 @media(min-width:580px) and (max-aspect-ratio:117/100){
   .exhibit{height:41rem}.exhibit .model{height:15rem}
 }
+
+#preferences{font-size:1.55rem}
+.replayPref{font-weight:900;margin:1rem 0;background:#10213d;border-radius:.7rem;padding:1rem}
+.replayPref input,.classSetup input{accent-color:#25c589;cursor:pointer;width:1.15rem;height:1.15rem}
+.classSetup,#allowed,.classSetup label{display:flex;align-items:center;flex-wrap:wrap;gap:.58rem}
+.classSetup{justify-content:space-between;margin:.6rem 0;background:#10213d;border-radius:.65rem;padding:.45rem .7rem}
+.classSetup label{cursor:pointer;font-weight:bold;font-size:.9rem;gap:.18rem}
+#firstTank{min-width:9.6rem}
+#watch,#nextPick{background:#122849;color:#ffe36a;border:2px solid #ffbd23;padding:.65rem .9rem;border-radius:.65rem;font-weight:900;pointer-events:auto}
+#nextPick{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);white-space:nowrap}
+#watch{margin-top:.8rem}
+#death.nextRound h2,#death.nextRound .tube{display:none}
+.choices .choice{width:calc((100% - 4.48rem)/9)}
+.choices .choice b{font-size:.64rem}
+.choices .choice[data-kind="5"] b,.choices .choice[data-kind="16"] b{font-size:.56rem}
+@media(max-aspect-ratio:117/100), (max-width:879px) and (min-height:569px){
+  .choices .choice{width:calc((100% - 2.1rem)/6)}
+  .choices .choice b,.choices .choice[data-kind="5"] b,.choices .choice[data-kind="16"] b{font-size:min(.68rem,2.25cqw)}
+}
+@media(max-width:620px){.classSetup{gap:.25rem}#allowed{gap:.32rem}.classSetup label{font-size:.82rem}#firstTank{width:100%}}

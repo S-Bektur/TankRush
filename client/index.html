@@ -16,6 +16,7 @@
     <div class="garage">
       <header class="tools">
         <span id="connection" title="Соединение с игровым сервером"><i></i><span>Подключение</span></span>
+        <button id="preferences" class="square" title="Настройки" aria-label="Настройки">⚙</button>
         <button id="sound" class="square" aria-label="Звук" title="Звук" data-icon="volume"></button>
         <button id="help" class="square" aria-label="Как играть" title="Как играть" data-icon="help"></button>
         <button id="full" class="square" aria-label="На весь экран" title="На весь экран" data-icon="expand"></button>
@@ -65,6 +66,7 @@
       </div>
       <div id="objective"></div>
       <div id="matchPanel" class="panel" hidden></div>
+      <button id="nextPick" type="button" hidden>Танк следующего раунда</button>
       <div id="feed"></div>
       <div id="streak" role="status" hidden></div>
       <div class="hudBox" id="health">
@@ -89,6 +91,7 @@
         <p>Выберите танк для следующей жизни</p>
         <div id="changeClasses" class="classes" role="group" aria-label="Класс при возрождении"></div>
         <div id="change" class="choices" role="group" aria-label="Сменить танк"></div>
+        <button id="watch" hidden>Наблюдать</button>
       </section>
     </div>
     <div id="replay" hidden>
@@ -102,6 +105,7 @@
     <div class="dialogTop"><h2 id="dialogTitle"></h2><button class="square close" id="close" data-icon="close" title="Закрыть" aria-label="Закрыть"></button></div>
     <form id="create" hidden>
       <div class="modeRow"><select id="mode" aria-label="Режим игры"></select><span id="goal"></span></div>
+      <div class="classSetup"><b>Классы</b><div id="allowed"></div><select id="firstTank" aria-label="Стартовый танк"></select></div>
       <div class="mapRow"><b id="feature"></b><button type="button" id="randomMap">⚄ Случайная карта</button></div>
       <div class="maps" id="maps" role="group" aria-label="Выберите карту"></div>
       <div id="settings">
@@ -125,6 +129,10 @@
       <h3>Открытые комнаты</h3>
       <div id="rooms"></div>
     </form>
+    <section id="personal" hidden>
+      <label class="row replayPref">Повтор после гибели<input id="myReplay" type="checkbox"></label>
+      <p id="replayNote">Выбор сохраняется на этом устройстве. Включённый повтор показывает последние три секунды с вашей камеры.</p>
+    </section>
     <section id="guide" hidden>
       <div class="how">
         <div class="row"><span>Движение</span><b>W A S D &nbsp; / &nbsp; Стрелки</b></div>
@@ -134,7 +142,7 @@
         <div class="row"><span>Счёт &nbsp; / &nbsp; Меню</span><b>Tab &nbsp; / &nbsp; Esc</b></div>
       </div>
       <p>Удерживайте направление, чтобы разогнаться. Отпустите управление, чтобы затормозить. На телефоне ведите пальцем по левой половине экрана для движения, по правой — для прицеливания и стрельбы.</p>
-      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони. Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, =, Backspace или [.</p>
+      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони. Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, =, Backspace, [ и ]. Для «Медика» и «Бастиона» также доступны клавиши обратной косой черты и точки с запятой в английской раскладке.</p>
       <p>После гибели можно посмотреть повтор последних трёх секунд. Чтобы сразу выбрать танк, нажмите «Пропустить» или пробел.</p>
       <p>«Шершень» выпускает три снаряда по 14 урона за одно нажатие. Ведите прицел за целью до конца очереди.</p>
       <p>«Вулкан» выпускает веером три огненных снаряда по 30 урона. Урон за весь залп достигает 90, если все три попадают в одну цель.</p>
@@ -142,6 +150,7 @@
     </section>
     <section id="pause" hidden>
       <p id="pauseText"></p>
+      <label class="row replayPref">Повтор после гибели<input id="pauseReplay" type="checkbox"></label>
       <button class="action primary" id="resume"><span data-icon="play"></span>Вернуться в бой</button>
       <button class="action secondary" id="battleSound"></button>
       <button class="action secondary" id="leave"><span data-icon="exit"></span>Выйти из комнаты</button>

@@ -18,13 +18,14 @@ export class Practice {
     const m=JSON.parse(packet);
     const now=performance.now();
     if(m.type==='create'){
-      if(!m.bots&&['duel','royale','team','flag','siege'].includes(m.mode)){
+      if(!m.bots&&['duel','royale','elimination','team','flag','siege'].includes(m.mode)){
         queueMicrotask(()=>this.deliver({type:'error',message:'Для этого режима в тренировке добавьте хотя бы одного бота.'}));return;
       }
       const room=this.room=new Arena('Тренировка',m.map,false,m);
-      this.player=room.add(m.name,m.kind,now);
+      const selected=room.opt.kinds.includes(m.kind)?m.kind:room.opt.kinds[0];
+      this.player=room.add(m.name,selected,now);
       room.addBots(m.bots,now);
-      this.deliver({type:'joined',mode:room.opt.mode,map:m.map,code:room.code,id:this.player.id});
+      this.deliver({type:'joined',kinds:room.opt.kinds,selected,mode:room.opt.mode,map:m.map,code:room.code,id:this.player.id});
       let last=now;
       this.timer=setInterval(()=>{
         const current=performance.now();

@@ -1,5 +1,5 @@
 import { MODES,teams } from '../shared/modes.mjs';
-import {W,H,MAPS,roster} from '../shared/rules.mjs';
+import {W,H,MAPS,TANKS} from '../shared/rules.mjs';
 import { $, sound } from './ui.mjs';
 import { oval,rect,line,shape } from './terrain.mjs';
 
@@ -64,10 +64,16 @@ export function hud(b){
     status=mode==='siege'?'🔵 '+m.bases[0].hp+'   ·   '+m.bases[1].hp+' 🔴':'🔵 '+m.score.join('  :  ')+' 🔴  / '+(mode==='flag'?3:30);
     if(m.flags.some(f=>f.carrier===p.id))status+=' · На базу!';
   }
+  if(mode==='elimination'){
+    title=team(p.team)+' · Раунд '+Math.max(1,m.leg)+' · '+m.score.join(' : ')+' / 3';
+    const alive=t=>players.filter(q=>q.team===t&&!q.out).length;
+    status=m.intermission?(m.legWinner?team(m.legWinner)+' выиграли':'Ничья')+' · старт через '+m.intermission+' с':
+      'В строю '+alive(1)+' на '+alive(2)+' · '+clock(m.legTime);
+  }
   if(mode==='duel')status=players.map(q=>q.points).join(' : ')+' · до 5';
   if(mode==='survival')status='Волна '+m.wave+'/10 · врагов '+players.filter(q=>q.bot&&!q.out).length;
   if(mode==='royale')status='В живых '+live+' · одна жизнь';
-  if(mode==='race')status='Танк '+(roster.indexOf(p.kind)+1)+' / '+roster.length;
+  if(mode==='race')status='Танк '+(m.opt.kinds.indexOf(p.kind)+1)+' / '+m.opt.kinds.length;
   if(mode==='hill')status=p.points+' / 150 · лидер '+Math.max(...players.map(q=>q.points));
   if(mode==='chaos')status=p.kills+' / 30';
   if(mode==='solo')status='Уничтожения · '+p.kills;
@@ -90,9 +96,25 @@ export function hud(b){
   const locked=mode==='race'||mode==='chaos';
   $('changeClasses').hidden=$('change').hidden=locked;
   $('death').querySelector('p').textContent=locked?(mode==='race'?'Продолжайте гонку вооружений':'Следующий танк выбирается случайно'):'Выберите танк для следующей жизни';
+  const choose=mode==='elimination'&&p.out&&!m.result;
+  $('nextPick').hidden=!choose||!!b.picking;
+  $('watch').hidden=!choose;
+  if(choose){
+    $('death').hidden=!b.picking;
+    $('death').querySelector('p').textContent='Выберите танк на следующий раунд';
+    $('nextPick').textContent='Следующий раунд · '+TANKS[b.pending??p.next].name;
+  }
+  $('death').classList.toggle('nextRound',mode==='elimination');
   panel(b,m);
 }
 export function groundFX(c,m,now,mini=false){
+  if(m.mode==='survival'||m.mode==='elimination'){
+    for(const [i,h] of m.homes.entries()){
+      if(i&&m.mode==='survival')continue;
+      oval(c,h.x,h.y,68,68,colors[i+1]+'24',colors[i+1],mini?8:3);
+      if(!mini){c.fillStyle='#132543bd';c.textAlign='center';c.font='900 14px Arial';c.fillText('БАЗА',h.x,h.y-38)}
+    }
+  }
   if(m.zone){
     const {x,y,r}=m.zone;
     c.save();

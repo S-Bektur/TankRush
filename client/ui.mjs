@@ -31,10 +31,10 @@ export const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="curren
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 export const tick='<span class="tick">'+icon('check')+'</span>';
 export const art=i=>'art/'+i+'.webp';
-const tones=['#1555bb','#ad1934','#34792b','#6016ab','#b43b10','#76510c','#2e7bb0','#283dcc','#932144','#566f29','#207687','#477b12','#694332','#006561'];
-export const tankShortcut=code=>['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','Backspace','BracketLeft'].indexOf(code);
-export function tankButtons(root,onPick){
-  root.innerHTML=roster.map(i=>{const tank=TANKS[i];return '<button type="button" class="choice" style="--glow:'+tank.color+';--dark:'+tones[i]+'" data-kind="'+i+'" title="'+tank.name+' · '+tank.group+(CLASSES.includes(tank.role)?'':' · '+tank.role)+'"><span class="burst"></span><img src="'+art(i)+'" alt=""><b>'+tank.name+'</b>'+tick+'</button>'}).join('');
+const tones=['#1555bb','#ad1934','#34792b','#6016ab','#b43b10','#76510c','#2e7bb0','#283dcc','#932144','#566f29','#207687','#477b12','#694332','#006561','#a31959','#0f704b','#963b15'];
+export const tankShortcut=code=>['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','Backspace','BracketLeft','BracketRight','Backslash','Semicolon'].indexOf(code);
+export function tankButtons(root,onPick,available=roster){
+  root.innerHTML=available.map(i=>{const tank=TANKS[i];return '<button type="button" class="choice" style="--glow:'+tank.color+';--dark:'+tones[i]+'" data-kind="'+i+'" title="'+tank.name+' · '+tank.group+(CLASSES.includes(tank.role)?'':' · '+tank.role)+'"><span class="burst"></span><img src="'+art(i)+'" alt=""><b>'+tank.name+'</b>'+tick+'</button>'}).join('');
   const buttons=[...root.children];
   for(const btn of buttons)btn.onclick=()=>onPick(Number(btn.dataset.kind));
   const filters=$(root.id+'Classes');
@@ -44,7 +44,7 @@ export function tankButtons(root,onPick){
     for(const b of buttons)b.hidden=!!group&&TANKS[b.dataset.kind].group!==group;
   }
   for(const group of ['',...CLASSES]){
-    const ids=roster.filter(i=>!group||TANKS[i].group===group);
+    const ids=available.filter(i=>!group||TANKS[i].group===group);
     if(!ids.length)continue;
     const b=document.createElement('button');
     b.type='button';b.dataset.group=group;
@@ -85,11 +85,11 @@ export function showTank(i){
   void hero.offsetWidth;
   hero.classList.add('pop');
   const stats=[
-    ['shield','Броня',t.hp,205,'#46baff','ед.'],
+    ['shield','Броня',t.hp,225,'#46baff','ед.'],
     ['power','Урон',t.damage,90,'#ff664b',t.burst>1?'ед. за очередь':'ед. за выстрел'],
-    ['speed','Скорость',t.speed,302,'#9ce83b','ед. в секунду'],
+    ['speed','Скорость',t.speed,315,'#9ce83b','ед. в секунду'],
     ['reload','Темп огня',Math.round(60000/t.reload),209,'#ffce33',t.burst>1?'очередей в минуту':'выстрелов в минуту'],
-      ['turret','Башня',t.turretSpeed,360,'#ce9bff','градусов в секунду']
+      ['turret','Башня',t.turretSpeed,390,'#ce9bff','градусов в секунду']
   ];
   $('stats').innerHTML=stats.map(([key,name,n,max,c,unit])=>{
     const bits=Array.from({length:10},(_,j)=>'<i class="'+(j<Math.round(n/max*10)?'active':'')+'"></i>').join('');

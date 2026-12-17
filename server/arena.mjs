@@ -1,5 +1,5 @@
-import { roster, settings, ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
-  center, cellOf, distance, clamp, touches, move, validTank, turnTurret } from '../shared/rules.mjs';
+import { settings, ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
+  center, cellOf, distance, clamp, touches, move, turnTurret } from '../shared/rules.mjs';
 
 import {cast,launch,pulse,fields,impact,grenade} from './weapons.mjs';
 
@@ -73,7 +73,7 @@ function think(room,bot,now){
   const aim=Math.atan2(dy,dx)+error*[1.9,1,.32][level];
   const fire=!!visible && now>=bot.ready && now>=enemy.shield;
   if(room.opt.ults&&visible&&bot.energy>=100&&enemy.shield<=now&&
-    (bot.kind!==6||d<225)&&(bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
+    (bot.kind!==16||d<200)&&(bot.kind!==15||bot.hp<bot.maxHp-25||room.players.some(q=>q.hp&&ally(q,bot)&&q.hp<q.maxHp-25&&distance(q,bot)<245))&&(bot.kind!==6||d<225)&&(bot.kind!==4||d<260)&&(bot.kind!==1||bot.hp<170))bot.request=true;
   const health=room.opt.heals&&room.map.heals.find((h,i)=>bot.hp<TANKS[bot.kind].hp*.35 &&
     room.healAt[i]<=now && distance(bot,h)<325);
   const goal=room.match.goal(bot,enemy);
@@ -105,19 +105,22 @@ export class Arena {
   }
   get humans(){return this.players.filter(p=>!p.bot).length}
   addBots(count,now){
-    for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),roster[(i+1)%roster.length],now,true);
+    for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),this.opt.kinds[(i+1)%this.opt.kinds.length],now,true);
   }
   add(name,kind,now,bot=false){
-    if(!validTank(kind))return null;
+    if(!this.opt.kinds.includes(kind))return null;
     if(this.opt.mode==='survival'&&!bot&&this.humans>=this.opt.cap)return null;
+    let slotTeam;
     if(this.players.length>=(this.opt.mode==='survival'?MAX_PLAYERS:this.opt.cap)) {
       const extra=this.players.find(p=>p.bot);
       if(!extra||bot)return null;
+      slotTeam=extra.team;
       this.remove(extra);
     }
     const player={id:this.nextId++,name,kind,fast:this.opt.mode==='chaos',choice:kind,next:kind,kills:0,deaths:0,energy:0,bot};
     this.players.push(player);
     this.match.assign(player,now);
+    if(this.opt.mode==='elimination'&&slotTeam)player.team=slotTeam;
     return player;
   }
   remove(p){
@@ -146,14 +149,25 @@ export class Arena {
       if(score>best){best=score;loc=point}
     }
     if(!loc)loc=choices.map(center).sort((a,b)=>Math.min(...others.map(q=>distance(q,b)))-Math.min(...others.map(q=>distance(q,a))))[0];
+    // Use separate safe tiles around the team home, even for surviving players.
+    if(this.opt.mode==='elimination'||(this.opt.mode==='survival'&&!p.bot)){
+      const home=this.match.homes[p.team-1];
+      const safe=choices.map(center).filter(v=>!others.some(o=>distance(o,v)<70)&&
+        !this.match.stage.lava.some(h=>distance(h,v)<50)&&!this.match.stage.bridges.some(h=>distance(h,v)<50)&&
+        !this.match.stage.barrels.some(h=>distance(h,v)<50));
+      loc=safe.sort((a,b)=>distance(a,home)-distance(b,home))[0]||loc;
+    }
     const a=Math.atan2(ROWS*CELL/2-loc.y,COLS*CELL/2-loc.x);
     Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
       slow:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
     this.match.balance(p,now);
   }
   select(p,kind,now){
+    if(this.opt.mode==='elimination'&&p.out&&!this.match.result&&this.opt.kinds.includes(kind)){
+      p.next=p.choice=kind;return true;
+    }
     if(p.out||this.match.result||['race','chaos'].includes(this.opt.mode))return false;
-    if(p.hp!==0 || p.deadUntil<=now || !validTank(kind))return false;
+    if(p.hp!==0 || p.deadUntil<=now || !this.opt.kinds.includes(kind))return false;
     p.next=p.choice=kind;
     return true;
   }
@@ -225,7 +239,7 @@ export class Arena {
           if(owner.combo>=2||milestone)this.events.push(['streak',owner.id,owner.name,owner.combo,owner.streak,milestone]);
         }
       }
-      if(p.bot&&this.opt.mode!=='race')p.next=roster[rand(roster.length)];
+      if(p.bot&&this.opt.mode!=='race')p.next=this.opt.kinds[rand(this.opt.kinds.length)];
       p.deaths++;p.deadUntil=now+this.opt.respawn;
       this.match.kill(p,owner,now,weapon);
       p.energy/=2;p.activeUntil=0;p.rockets=0;

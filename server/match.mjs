@@ -1,4 +1,4 @@
-import {roster,mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
+import {mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
 import {arenaMap,terrain,tiles,teams,ally} from '../shared/modes.mjs';
 
 const rand=n=>Math.floor(Math.random()*n);
@@ -19,8 +19,8 @@ export class Match{
     this.homes=[closest(room.map,120,H/2),closest(room.map,W-120,H/2)];
     this.flags=this.mode==='flag'?this.homes.map((h,i)=>({...h,team:i+1,carrier:0,drop:0})):[];
     this.bases=this.mode==='siege'?this.homes.map((h,i)=>({...h,id:-i-1,team:i+1,base:true,hp:3000,kind:1,shield:0,name:'Штаб',nextFire:0})):[];
-    this.oneLife=['royale','survival'].includes(this.mode);
-    this.nextWave=0;
+    this.oneLife=['royale','survival','elimination'].includes(this.mode);
+    this.nextWave=0;this.leg=0;this.pauseUntil=0;this.legEnd=0;this.legWinner=0;
     this.stage.bridges.forEach(b=>{b.hp=4;b.until=0});
     this.stage.barrels.forEach(b=>b.until=0);
   }
@@ -33,10 +33,10 @@ export class Match{
     }
     if(mode==='survival')p.team=p.bot?2:1;
     Object.assign(p,{streak:0,combo:0,lastKill:null,kills:0,deaths:0,damage:0,points:0,energy:0,boost:{power:0,armor:0,speed:0},out:false,boss:false,upgrade:false});
-    p.next=mode==='race'?roster[0]:mode==='chaos'?choose(roster):p.choice;
+    p.next=mode==='race'?this.opt.kinds[0]:mode==='chaos'?choose(this.opt.kinds):p.choice;
     room.spawn(p,now);
     if(mode==='royale'&&this.start!==null&&now<this.start)p.shield=this.start+SHIELD;
-    if(mode==='royale'&&this.start!==null&&now>=this.start){p.out=true;p.hp=0}
+    if((mode==='elimination'&&this.leg>0)||(mode==='royale'&&this.start!==null&&now>=this.start)){p.out=true;p.hp=0}
   }
   balance(p){
     p.maxHp=TANKS[p.kind].hp+25*p.boost.armor;
@@ -61,11 +61,11 @@ export class Match{
   kill(p,k,now,weapon){
     this.drop(p,now);
     if(this.oneLife){p.out=true;p.deadUntil=0}
-    if(this.mode==='chaos')p.next=choose(roster);
+    if(this.mode==='chaos')p.next=choose(this.opt.kinds);
     if(this.mode==='duel'){
       for(const q of this.room.players){
         q.hp=0;q.deadUntil=now+this.opt.respawn;q.activeUntil=0;q.energy=0;
-        if(q.bot)q.next=choose(roster);
+        if(q.bot)q.next=choose(this.opt.kinds);
       }
       this.room.bullets=[];this.room.fields=[];this.room.zones=[];
       if(!k.id)k=this.room.players.find(q=>q!==p)||k;
@@ -76,9 +76,9 @@ export class Match{
     if(this.mode==='team'&&++this.score[k.team-1]>=30)this.finish(label(k.team),now);
     if(this.mode==='chaos'&&k.kills>=30)this.finish(k.name,now);
     if(this.mode==='race'&&weapon===k.kind){
-      k.points=roster.indexOf(k.kind)+1;
-      if(k.points===roster.length){this.finish(k.name,now);return}
-      k.next=roster[k.points];
+      k.points=this.opt.kinds.indexOf(k.kind)+1;
+      if(k.points===this.opt.kinds.length){this.finish(k.name,now);return}
+      k.next=this.opt.kinds[k.points];
       if(k.hp){
         const ratio=k.hp/k.maxHp;
         k.kind=k.next;k.remaining=0;k.reload=now+350;k.activeUntil=0;k.rockets=0;
@@ -122,20 +122,63 @@ export class Match{
     for(const p of room.players)room.match.assign(p,now);
     room.addBots(Math.min(this.opt.bots,this.opt.cap-room.humans),now);
   }
+  regroup(now){
+    const room=this.room;
+    room.bullets=[];room.fields=[];room.zones=[];
+    room.healAt.fill(0);
+    for(const bridge of this.stage.bridges)this.bridge(bridge,true,now);
+    for(const barrel of this.stage.barrels)barrel.until=0;
+    for(const p of room.players){p.hp=0;p.out=false;p.upgrade=false}
+    for(const p of room.players){
+      if(this.mode==='elimination'){
+        p.streak=p.combo=p.energy=0;p.lastKill=null;
+      }
+      room.spawn(p,now);
+    }
+  }
+  startLeg(now){
+    this.leg++;this.pauseUntil=0;this.legEnd=now+90000;
+    this.regroup(now);
+  }
+  checkLeg(now){
+    const living=[1,2].map(team=>this.room.players.filter(p=>p.team===team&&p.hp>0));
+    if(living.every(side=>side.length)&&now<this.legEnd)return;
+    const hp=side=>side.reduce((total,p)=>total+p.hp,0);
+    const diff=living[0].length-living[1].length||hp(living[0])-hp(living[1]);
+    this.legWinner=diff>0?1:diff<0?2:0;
+    if(this.legWinner&&++this.score[this.legWinner-1]>=3){
+      this.finish(label(this.legWinner),now);return;
+    }
+    this.pauseUntil=now+5000;
+    this.room.bullets=[];this.room.fields=[];this.room.zones=[];
+  }
   waveStart(now){
     const room=this.room;
     this.wave++;this.nextWave=0;
-    for(const p of room.players){p.upgrade=false;if(!p.hp){p.out=false;room.spawn(p,now)}}
+    this.regroup(now);
     const count=Math.min(16,1+this.wave+room.humans);
     for(let i=0;i<count;i++){
       const boss=this.wave%5===0&&!i;
-      const p=room.add(boss?'БОСС':'Дрон '+(i+1),boss?(roster.includes(1)?1:roster[0]):choose(roster),now,true);
+      const p=room.add(boss?'БОСС':'Дрон '+(i+1),boss?(this.opt.kinds.includes(1)?1:this.opt.kinds[0]):choose(this.opt.kinds),now,true);
       if(p&&boss){p.boss=true;this.balance(p,now)}
     }
   }
   before(now){
     const {room,mode,opt}=this;
     if(this.result){if(now>=this.result.until)this.restart(now);return false}
+    if(mode==='elimination'){
+      const both=[1,2].every(t=>room.players.some(p=>p.team===t));
+      if(!both){
+        if(this.leg&&!this.pauseUntil)this.checkLeg(now);
+        this.start=null;return false;
+      }
+      if(this.start===null)this.start=now+3000;
+      if(now<this.start||now<this.pauseUntil)return false;
+      if(!this.leg||this.pauseUntil){
+        this.startLeg(now);
+        if(!this.end&&opt.minutes)this.end=now+opt.minutes*60000;
+      }
+    }
     if(mode==='duel'&&room.players.length<2){this.start=null;return false}
     if(mode==='royale'&&room.players.length<2&&(this.start===null||now<this.start)){this.start=null;return false}
     if(this.start===null){
@@ -252,6 +295,7 @@ export class Match{
         base.nextFire=now+950;
       }
     }
+    if(mode==='elimination')this.checkLeg(now);
     if(mode==='royale'){
       const alive=live.filter(p=>p.hp);
       if(alive.length<=1)this.finish(alive[0]?.name||'Ничья',now);
@@ -282,7 +326,8 @@ export class Match{
     const left=t=>Math.max(0,Math.ceil((t-now)/1000));
     const {mode,room}=this;
     return {mode,round:this.round,map:room.mapId,score:this.score,opt:this.opt,storm:this.storm,
-      waiting:this.start===null&&['royale','duel'].includes(mode),prep:left(this.start),time:this.end?left(this.end):0,
+      leg:this.leg,legTime:left(this.legEnd),intermission:left(this.pauseUntil),legWinner:this.legWinner,
+      waiting:this.start===null&&['royale','duel','elimination'].includes(mode),prep:left(this.start),time:this.end?left(this.end):0,
       flags:this.flags,homes:this.homes,bases:this.bases.map(({x,y,team,hp})=>({x,y,team,hp})),
       zone:['hill','royale'].includes(mode)?this.zone:null,wave:this.wave,break:left(this.nextWave),
       bridges:this.stage.bridges,barrels:this.stage.barrels.filter(v=>v.until<=now),platforms:this.platforms,bonuses:this.bonuses,

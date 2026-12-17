@@ -1,8 +1,9 @@
-import {roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
+import {TANKS,CLASSES,modeClasses,roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
 
 const catalog={
   solo:['Каждый сам за себя','Больше всего уничтожений к концу матча. Без таймера бой бесконечный.'],
   team:['Командный бой','Две команды. Первыми наберите 30 уничтожений. Союзники защищены от вашего огня.'],
+  elimination:['На выбывание','Одна жизнь на раунд. Уничтожьте команду противника. До 3 побед, раунд длится 90 секунд.'],
   flag:['Захват флага','Заберите флаг соперника и привезите к своему флагу. До 3 захватов.'],
   hill:['Царь горы','Удерживайте круг в одиночку до 150 очков. Каждые 45 секунд круг меняет место.'],
   royale:['Королевская битва','Одна жизнь. Собирайте улучшения и оставайтесь внутри сужающегося круга.'],
@@ -10,24 +11,36 @@ const catalog={
   duel:['Дуэль','Арена 1 на 1. Выиграйте 5 раундов. Между раундами можно сменить танк.'],
   survival:['Выживание','От 1 до 4 игроков. Пройдите 10 волн, улучшайте танк. В волнах 5 и 10 вас ждёт босс.'],
   chaos:['Безумие','Случайные танки и бонусы. Ульта заряжается в 5 раз быстрее, перезарядка вдвое короче. До 30 уничтожений.'],
-  race:['Гонка вооружений','Пройдите все '+roster.length+' танков по порядку. Каждое уничтожение открывает следующий танк.']
+  race:['Гонка вооружений','Пройдите все разрешённые танки по порядку. Каждое уничтожение открывает следующий танк.']
 };
 const entries=Object.entries(catalog);
 export const MODES=Object.fromEntries(enabledKeys('Режимы',entries.map(([,v])=>v[0])).map(i=>entries[i]));
 export const respawnTimes=[...new Set([3,5,10,settings.respawn])].sort((a,b)=>a-b);
 export const FEATURES=['Песчаные коридоры и каменные укрытия','Островки воды и густые рощи','Ледяные стены и узкие проходы','Раскалённая лава отнимает броню','Перекрёстки и брошенные машины','Мосты разрушаются от выстрелов и восстанавливаются','Движущиеся платформы и взрывоопасные бочки','Фары, дождь и ограниченная видимость','Периодические песчаные бури','Юрты, река и скрытые тропы между скалами'];
-export const teams=m=>['team','flag','siege'].includes(m);
+export const teams=m=>['team','flag','siege','elimination'].includes(m);
 export const ally=(a,b)=>!!a.team&&a.team===b.team;
 export const limits=m=>m==='duel'?[2,2]:m==='survival'?[1,4]:m==='royale'?[10,20]:teams(m)?[4,10]:[2,MAX_PLAYERS];
+export function allowedClasses(mode){
+  const name=catalog[mode][0],groups=modeClasses[name]??CLASSES;
+  if(!Array.isArray(groups)||groups.some(g=>!CLASSES.includes(g)))throw Error('shared/settings.json — классы для '+name);
+  const available=CLASSES.filter(g=>groups.includes(g)&&roster.some(i=>TANKS[i].group===g));
+  if(!available.length)throw Error('shared/settings.json — нет доступных танков для '+name);
+  return available;
+}
+for(const id of Object.keys(MODES))allowedClasses(id);
 export function options(m={}){
   const mode=m.mode??Object.keys(MODES)[0];
   if(!Object.hasOwn(MODES,mode))throw Error('Режим отключён');
+  const allowed=allowedClasses(mode),classes=m.classes??allowed;
+  if(!Array.isArray(classes)||!classes.length||classes.length>3||new Set(classes).size!==classes.length||
+    classes.some(g=>!allowed.includes(g)))throw Error('Недоступный класс танков');
+  const kinds=roster.filter(i=>classes.includes(TANKS[i].group));
   const [lo,hi]=limits(mode);
   const cap=m.cap??(mode==='royale'?12:mode==='duel'?2:mode==='survival'?4:8);
   if(!Number.isInteger(cap)||cap<lo||cap>hi||teams(mode)&&cap%2)throw Error('Некорректный размер комнаты');
   const bots=m.bots??0;
   if(!Number.isInteger(bots)||bots<0||bots>=cap||mode==='survival'&&bots)throw Error('Проверьте число ботов');
-  return {mode,cap,bots,minutes:[0,3,5,10,15].includes(m.minutes)?m.minutes:0,
+  return {mode,classes,kinds,cap,bots,minutes:[0,3,5,10,15].includes(m.minutes)?m.minutes:0,
     respawn:(respawnTimes.includes(m.respawn)?m.respawn:settings.respawn)*1000,
     heals:settings.heals&&m.heals!==false,ults:settings.ults&&m.ults!==false,level:[0,1,2].includes(m.level)?m.level:1};
 }

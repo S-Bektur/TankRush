@@ -76,6 +76,27 @@ export function cast(room,p,now){
         }
       }
       break;
+    case 14:
+      for(let i=0;i<16;i++){
+        const angle=p.a+i*Math.PI/8;
+        room.bullets.push({owner:p,id:room.nextId++,kind:14,x:p.x,y:p.y,damage:18,until:now+950,
+          vx:760*Math.cos(angle),vy:760*Math.sin(angle)});
+      }
+      event(room,'flurry',p,105);break;
+    case 15:
+      for(const q of near(room,p,245)){
+        if(q.base||(q!==p&&!ally(q,p)))continue;
+        const amount=Math.min(55,q.maxHp-q.hp);
+        if(amount>0){q.hp+=amount;room.events.push(['heal',q.id,amount,Math.round(q.x),Math.round(q.y)])}
+      }
+      event(room,'repair',p,245);break;
+    case 16:
+      for(const q of near(room,p,205)){
+        if(q===p||q.base||ally(q,p)||q.shield>now||!clear(room,p,q))continue;
+        room.hurt(q,p,45,now,q.x,q.y,16);
+        if(q.hp)q.slow=Math.max(q.slow,now+3000);
+      }
+      event(room,'quake',p,205);break;
     case 12:mortar(room,p,now,true);break;
   }
 }

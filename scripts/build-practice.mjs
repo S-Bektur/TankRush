@@ -24,7 +24,7 @@ for(const file of ['shared/rules.mjs','shared/modes.mjs','server/match.mjs','cli
       .replace(/  const configured=[\s\S]*?  socket=new WebSocket\(url\);/,'  socket=new Practice();')
       .replace(/history\.replaceState\([^\n]+/g,'')
       .replace(/^\$\('joinRoom'\).onclick=.*$/m,
-        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?mapIds[0]:map,mode:$('mode').value,bots:$('mode').value==='survival'?0:$('mode').value==='duel'?1:3});")
+        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?mapIds[0]:map,classes:chosenClasses(),mode:$('mode').value,bots:$('mode').value==='survival'?0:$('mode').value==='duel'?1:3});")
       .replace(/const invite=new URLSearchParams[\s\S]+$/,'')
       .replace('Комната \'+battle.info.code+\' · Бой','Тренировка · Бой');
     if(source.includes('new WebSocket')||!source.includes('new Practice()'))throw Error('Practice entry point missing');
