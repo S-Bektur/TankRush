@@ -30,11 +30,6 @@ test('Atlas disables old maps and has exactly two different maps in every mode',
       const room=new Arena('MAP'+id,id,false,{mode,cap,bots,destructible:true});
       const p=room.add('Atlas',room.opt.kinds[0],0);
       room.addBots(bots,0);
-      for(let k=0;k<90;k++)room.tick(k*40,.04);
-      for(const tank of room.players)if(tank.hp){
-        assert.ok(tank.x>0&&tank.x<map.w&&tank.y>0&&tank.y<map.h,map.name);
-        assert.equal(touches(room.map,tank.x,tank.y,TANKS[tank.kind].radius),false,map.name);
-      }
       // Fire at the cover's center from its west; normal projectiles call this
       // exact collision handler. Improvements to its neighbors must survive.
       const cover=room.map.cells.indexOf(2),{x,y}=center(cover,map.cols);
@@ -48,6 +43,11 @@ test('Atlas disables old maps and has exactly two different maps in every mode',
       room.match.restart(22000);
       assert.equal(room.mapId,id);
       assert.equal(room.map.cells[cover],2);
+      for(let k=0;k<90;k++)room.tick(22000+k*40,.04);
+      for(const tank of room.players)if(tank.hp){
+        assert.ok(tank.x>0&&tank.x<map.w&&tank.y>0&&tank.y<map.h,map.name);
+        assert.equal(touches(room.map,tank.x,tank.y,TANKS[tank.kind].radius),false,map.name);
+      }
     }
   }
   assert.ok(MAPS[mapsForMode('royale')[0]].w>=40*CELL);

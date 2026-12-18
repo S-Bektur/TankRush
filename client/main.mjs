@@ -186,6 +186,7 @@ $('cap').onchange=()=>{save('room-cap-'+$('mode').value,$('cap').value);changeBo
 $('randomMap').onclick=()=>chooseMap(map<0?shownMap:-1);
 modeChanged();
 function fail(message){
+  searchState(false);
   $('career').disabled=false;
   waiting=false;
   if(!modal.open) return toast(message);
@@ -216,6 +217,7 @@ function home(){
   history.replaceState(null,'',location.pathname);
 }
 function start(m){
+  searchState(false);
   closeDialog();
   waiting=false;
   $('career').disabled=false;
@@ -227,34 +229,93 @@ function start(m){
   if(m.selected!==undefined&&m.selected!==kind&&!['race','chaos'].includes(m.mode))toast('Танк в этой комнате — '+TANKS[m.selected].name);
   sound('up');
 }
-function rooms(items){
-  const root=$('rooms');
-  root.replaceChildren();
-  if(!items.length){
-    const el=document.createElement('p');
-    el.textContent='Открытых комнат пока нет. Создайте свою или введите код друга.';
-    root.append(el);
-    return;
+let lobbyTab='open',lastLobby='',searching=false,searchTimer=0,lobbyUpdate=0;
+const lobbyTabs={open:$('lobbyTabOpen'),code:$('lobbyTabCode')};
+function searchState(on){
+  searching=on;
+  clearTimeout(searchTimer);
+  $('quick').disabled=$('quickRetry').disabled=on;
+  if(!localRoom)$('quickLabel').textContent=on?'Ищем комнату…':'Быстрый бой';
+  if(on)searchTimer=setTimeout(()=>{if(searching)fail('Сервер не ответил. Попробуйте снова.')},8000);
+}
+function requestQuick(){
+  if(waiting||searching)return;
+  searchState(true);
+  if(!enter({type:'quick',lobby:1}))searchState(false);
+}
+function switchLobbyTab(tab,focus){
+  lobbyTab=tab;
+  for(const [name,button] of Object.entries(lobbyTabs)){
+    const selected=tab===name;
+    button.ariaSelected=String(selected);button.tabIndex=selected?0:-1;
   }
-  for(const r of items){
+  $('lobbyOpen').hidden=tab!=='open';
+  $('lobbyCode').hidden=tab!=='code';
+  $('joinSubmit').disabled=tab!=='code';
+  $('error').hidden=true;
+  if(tab==='open'&&dialog==='join')requestRoomList();
+  if(focus)lobbyTabs[tab].focus();
+}
+for(const [name,button] of Object.entries(lobbyTabs)){
+  button.onclick=()=>switchLobbyTab(name);
+  button.onkeydown=e=>{
+    const next=e.key==='Home'?'open':e.key==='End'?'code':['ArrowRight','ArrowLeft'].includes(e.key)?(name==='open'?'code':'open'):null;
+    if(next){e.preventDefault();switchLobbyTab(next,true)}
+  };
+}
+function requestRoomList(){
+  if(dialog!=='join'||lobbyTab!=='open')return;
+  const now=performance.now();
+  if(now-lobbyUpdate<300&&lobbyUpdate!==0)return;
+  lobbyUpdate=now;
+  if(!send({type:'list'}))$('lobbyStatus').textContent='Пока нет связи с сервером.';
+}
+$('lobbyRefresh').onclick=()=>{requestRoomList();sound('pick')};
+$('quickRetry').onclick=requestQuick;
+$('quickBots').onclick=()=>enter({type:'quickBots'});
+function rooms(items){
+  if(dialog!=='join'||!Array.isArray(items))return;
+  const root=$('rooms'),good=items.filter(r=>MAPS[r.map]&&MODES[r.mode]),key=JSON.stringify(good);
+  $('lobbyCount').textContent=good.length;
+  $('lobbyCount').hidden=!good.length;
+  $('lobbyStatus').textContent=good.length?'Выберите комнату':'Открытых комнат пока нет.';
+  if(lastLobby===key)return;
+  lastLobby=key;
+  const focused=document.activeElement?.dataset?.room;
+  root.replaceChildren();
+  for(const r of good){
     const btn=document.createElement('button');
-    btn.type='button';
-    btn.className='room';
-    btn.innerHTML='<b></b><span></span><i></i>';
-    btn.children[0].textContent=r.code;
-    btn.children[1].textContent=MAPS[r.map].name;
-    const s=document.createElement('small');
-    s.textContent=(r.locked?'🔒 ':'')+MODES[r.mode][0]+' · '+r.host+(r.classes?.length<3?' · '+r.classes.map(g=>classLabels[g]).join(', '):'');
-    btn.children[1].append(s);
-    btn.children[2].textContent=r.count+' / '+r.cap;
-    btn.disabled=r.count>=r.cap;
+    btn.type='button';btn.className='room';btn.dataset.room=r.code;
+    const name=document.createElement('strong'),body=document.createElement('span'),desc=document.createElement('small'),count=document.createElement('i');
+    name.textContent=MAPS[r.map].name;
+    desc.textContent=MODES[r.mode][0]+' · '+r.host+(r.locked?' · с паролем':'');
+    body.append(name,desc);
+    const state={full:'ПОЛНАЯ',vote:'ГОЛОСОВАНИЕ',started:'УЖЕ НАЧАЛАСЬ'}[r.unavailable];
+    count.textContent=state||(r.count+' / '+r.cap);
+    const labels=document.createElement('small');
+    labels.textContent=state?r.count+' / '+r.cap:'игроки';
+    count.append(labels);
+    btn.disabled=!!state||r.count>=r.cap;
+    btn.append(body,count);
     btn.onclick=()=>{
-      $('joinCode').value=r.code;
-      if(r.locked&&!$('joinPassword').value)return $('joinPassword').focus();
-      enter({type:'join',code:r.code,password:$('joinPassword').value});
+      $('joinCode').value=r.code;$('joinPassword').value='';
+      if(r.locked){
+        switchLobbyTab('code');$('joinHint').textContent='Для этой открытой комнаты нужен пароль от хозяина.';
+        $('joinPassword').focus();return;
+      }
+      enter({type:'join',code:r.code,password:''});
     };
     root.append(btn);
+    if(focused===r.code&&!btn.disabled)btn.focus({preventScroll:true});
   }
+}
+function quickEmpty(m){
+  if(!searching)return;
+  waiting=false;$('career').disabled=false;searchState(false);
+  openDialog('join','Список комнат');
+  $('quickFallback').hidden=false;$('quickBots').hidden=!m.canPractice;
+  $('quickFallback').querySelector('p').textContent=m.canPractice?'Можно начать отдельный бой с ботами или попробовать поиск ещё раз.':'Открытые комнаты появляются здесь. Попробуйте поиск ещё раз.';
+  rooms(m.rooms);
 }
 function acceptSettings(message){
   clearTimeout(settingsTimer);
@@ -306,11 +367,12 @@ function connect(){
         battle?.update(m);break;
       case 'left':home();break;
       case 'list':rooms(m.rooms);break;
+      case 'quickEmpty':quickEmpty(m);break;
       case 'error':fail(m.message);break;
     }
   };
   socket.onclose=()=>{
-    clearTimeout(settingsTimer);synced=false;
+    clearTimeout(settingsTimer);synced=false;searchState(false);
     setConnected('off','Нет связи');
     $('career').disabled=false;
     waiting=false;
@@ -320,14 +382,15 @@ function connect(){
   };
 }
 function enter(data){
-  if(waiting)return;
+  if(waiting)return false;
   const name=$('nick').value.trim().replace(/[^\p{L}\p{N}_. -]/gu,'').trim();
-  if(!name){closeDialog();$('nick').focus();return toast('Введите ник из букв или цифр')}
+  if(!name){closeDialog();$('nick').focus();toast('Введите ник из букв или цифр');return false}
   $('nick').value=name;
   save('nick',name);
   waiting=send({kind,...data,name,device,...career.loadout()});
   $('career').disabled=waiting;
   if(!waiting)fail('Нет связи с сервером. Повторите через несколько секунд.');
+  return waiting;
 }
 function closeDialog(){
   clearInterval(listTimer);
@@ -345,19 +408,21 @@ function openDialog(id,title){
   for(const k of ['create','join','guide','personal','pause','scores'])$(k).hidden=k!==id;
   if(id==='create'){$('roomAdvanced').open=false;prepareMaps();refreshTank(kind)}
   if(id==='join'){
-    $('rooms').replaceChildren();
-    send({type:'list'});
-    listTimer=setInterval(()=>send({type:'list'}),1800);
+    $('rooms').replaceChildren();lastLobby='';lobbyUpdate=0;$('lobbyCount').hidden=true;
+    $('quickFallback').hidden=true;$('lobbyStatus').textContent='Обновляем список…';
+    $('joinHint').textContent='Попросите у друга код из пяти символов. Закрытые комнаты не видны в общем списке.';
+    switchLobbyTab('open');
+    listTimer=setInterval(requestRoomList,1800);
   }
   if(id==='scores')battle?.scores();
   if(id==='pause')$('pauseText').textContent='Комната '+battle.info.code+' · Бой продолжается, пока открыто меню.';
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
-  if(id==='join')$('joinCode').focus();
+  if(id==='join')lobbyTabs.open.focus();
   sound('pick');
 }
 $('createRoom').onclick=()=>openDialog('create','Создать комнату');
-$('joinRoom').onclick=()=>openDialog('join','Войти в комнату');
+$('joinRoom').onclick=()=>{openDialog('join','Список комнат');$('joinCode').value='';$('joinPassword').value=''};
 $('preferences').onclick=()=>openDialog('personal','Настройки');
 const defaultReplayNote=$('replayNote').textContent;
 function syncReplay(on){
@@ -380,7 +445,7 @@ modal.addEventListener('click',e=>{
   const b=modal.getBoundingClientRect();
   if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeDialog();
 });
-$('quick').onclick=()=>enter({type:'quick'});
+$('quick').onclick=requestQuick;
 $('create').onsubmit=e=>{
   e.preventDefault();
   const settings=Object.fromEntries(['cap','level','minutes','respawn'].map(k=>[k,Number($(k).value)]));
@@ -393,6 +458,7 @@ $('create').onsubmit=e=>{
 $('joinCode').oninput=()=>{$('joinCode').value=$('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};
 $('join').onsubmit=e=>{
   e.preventDefault();
+  if(lobbyTab!=='code')return;
   const code=$('joinCode').value.toUpperCase().trim();
   if(code.length!==5)return fail('Введите 5 символов кода');
   enter({type:'join',code,password:$('joinPassword').value});
@@ -442,5 +508,5 @@ connect();
 const invite=new URLSearchParams(location.search).get('room');
 if(invite&&/^[a-z0-9]{5}$/i.test(invite)){
   $('joinCode').value=invite.toUpperCase();
-  openDialog('join','Войти в комнату');
+  openDialog('join','Список комнат');switchLobbyTab('code');$('joinCode').focus();
 }

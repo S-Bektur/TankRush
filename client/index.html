@@ -50,9 +50,9 @@
         </div>
         <div id="skillInfo"><b></b> <span></span></div>
         <div class="launch">
-          <button class="action primary" id="quick"><span data-icon="play"></span>Быстрый бой</button>
+          <button class="action primary" id="quick"><span data-icon="play"></span><span id="quickLabel" aria-live="polite">Быстрый бой</span></button>
           <button id="createRoom"><span data-icon="plus"></span>Создать комнату</button>
-          <button id="joinRoom"><span data-icon="login"></span>Войти в комнату</button>
+          <button id="joinRoom"><span data-icon="login"></span>Список комнат</button>
         </div>
       </section>
       <section class="dock" aria-label="Выбор танка">
@@ -169,14 +169,29 @@
       </div>
       <div class="roomFooter"><output id="roomSummary"></output><button type="submit" class="action primary" id="roomSubmit">Создать комнату</button></div>
     </form>
-    <form id="join" hidden>
-      <div class="codeRow">
-        <div class="field"><span data-icon="hash"></span><input id="joinCode" placeholder="Код комнаты" maxlength="5" aria-label="Код комнаты" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
-        <button type="submit" class="action primary">Войти</button>
+    <form id="join" class="lobby" hidden>
+      <div class="lobbyTabs" role="tablist" aria-label="Способ входа в комнату">
+        <button type="button" id="lobbyTabOpen" role="tab" aria-selected="true" aria-controls="lobbyOpen">Открытые <span id="lobbyCount" hidden></span></button>
+        <button type="button" id="lobbyTabCode" role="tab" aria-selected="false" aria-controls="lobbyCode" tabindex="-1">По коду</button>
       </div>
-      <input type="password" id="joinPassword" maxlength="32" placeholder="Пароль, если нужен" aria-label="Пароль комнаты" autocomplete="off">
-      <h3>Открытые комнаты</h3>
-      <div id="rooms"></div>
+      <section id="lobbyOpen" role="tabpanel" aria-labelledby="lobbyTabOpen">
+        <div id="quickFallback" class="lobbyFallback" hidden>
+          <strong>Подходящей комнаты пока нет</strong>
+          <p>Можно начать отдельный бой с ботами или попробовать поиск ещё раз.</p>
+          <div class="lobbyActions"><button type="button" id="quickBots" class="action primary">Начать с ботами</button><button type="button" id="quickRetry">Повторить поиск</button></div>
+        </div>
+        <div class="lobbyHeading"><p id="lobbyStatus" role="status">Обновляем список…</p><button type="button" id="lobbyRefresh" aria-label="Обновить список комнат">Обновить</button></div>
+        <div id="rooms"></div>
+      </section>
+      <section id="lobbyCode" role="tabpanel" aria-labelledby="lobbyTabCode" hidden>
+        <p id="joinHint">Попросите у друга код из пяти символов. Закрытые комнаты не видны в общем списке.</p>
+        <label class="lobbyCodeLabel" for="joinCode">Код комнаты</label>
+        <div class="codeRow">
+          <div class="field"><span data-icon="hash"></span><input id="joinCode" placeholder="ABCDE" maxlength="5" aria-describedby="joinHint" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+          <button type="submit" class="action primary" id="joinSubmit">Войти</button>
+        </div>
+        <input type="password" id="joinPassword" maxlength="32" placeholder="Пароль, если нужен" aria-label="Пароль комнаты" autocomplete="off">
+      </section>
     </form>
     <section id="personal" hidden>
       <label class="row replayPref">Повтор после гибели<input id="myReplay" type="checkbox"></label>

@@ -8,6 +8,7 @@ import {controlRoom} from './admin.mjs';
 import { MAPS,initialSettings,validTank,MAX_PLAYERS } from '../shared/rules.mjs';
 import { options,MODES,applySettings,mapsForMode } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
+import {openRooms,quickRoom,roomUnavailable} from './lobby.mjs';
 import atlasConfig from '../shared/settings-atlas.json' with {type:'json'};
 
 
@@ -109,17 +110,26 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
       case 'list':
         if(now-c.lastList<250)return;
         c.lastList=now;
-        send(c,{type:'list',rooms:[...rooms.values()].filter(r=>!r.private&&r.catalog===c.catalog).slice(-80).reverse().map(r=>({
-          code:r.code,classes:r.opt.classes,map:r.mapId,mode:r.opt.mode,cap:r.opt.cap,locked:!!r.password,count:r.humans,host:r.players.find(p=>!p.bot).name
-        }))});
+        send(c,{type:'list',rooms:openRooms(rooms.values(),c.catalog,now),updated:true});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
       case 'quick':{
-        const found=[...rooms.values()].filter(r=>r.catalog===c.catalog&&!r.private&&!r.password&&!r.match.result&&r.humans<r.opt.cap&&
-          r.opt.kinds.includes(m.kind)&&!['royale','elimination','survival'].includes(r.opt.mode)).sort((a,b)=>b.humans-a.humans)[0];
-        if(found)return handle(c,{...m,type:'join',code:found.code},now);
+        if(c.room)return error('Вы уже в комнате');
+        if(!clean(m.name)||!validTank(m.kind))return error('Укажите ник и выберите танк');
+        const found=quickRoom(rooms.values(),{catalog:c.catalog,kind:m.kind,now});
+        if(found)return handle(c,{...m,type:'join',code:found.code,password:''},now);
+        // Explicit opt-in keeps already open beta.3 tabs and old Yandex clients
+        // working: they do not understand the new empty-search message.
+        if(c.catalog==='atlas'&&m.lobby===1){
+          const roomsList=openRooms(rooms.values(),c.catalog,now);
+          return send(c,{type:'quickEmpty',canPractice:!!MODES.solo&&mapsForMode('solo',c.catalog).length>0,rooms:roomsList});
+        }
         if(!MODES.solo)return error('Быстрый бой временно отключён');
         return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:false,password:''},now);
+      }
+      case 'quickBots':{
+        if(c.catalog!=='atlas'||!MODES.solo||!mapsForMode('solo',c.catalog).length)return error('Бой с ботами временно недоступен');
+        return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:true,password:''},now);
       }
       case 'join':
       case 'create':{
@@ -147,9 +157,10 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
           room=rooms.get(m.code.trim().toUpperCase());
           if(!room||room.catalog!==c.catalog)return error('Комната не найдена в этой версии игры.');
           if(room.password&&room.password!==m.password)return error('Введите верный пароль комнаты');
-          if(room.match.result)return error('Идёт голосование. Дождитесь следующего матча');
-          if(room.opt.mode==='royale'&&room.match.start!==null&&now>=room.match.start)return error('Битва уже началась. Дождитесь следующего матча');
-          if(room.humans>=room.opt.cap)return error('В комнате нет свободных мест');
+          const unavailable=roomUnavailable(room,now);
+          if(unavailable==='vote')return error('Идёт голосование. Дождитесь следующего матча');
+          if(unavailable==='started')return error('Битва уже началась. Дождитесь следующего матча');
+          if(unavailable==='full')return error('В комнате нет свободных мест');
         }
         const selected=room.opt.kinds.includes(m.kind)?m.kind:room.opt.kinds[0];
         c.player=room.add(name,selected,now,false,m);

@@ -22,7 +22,7 @@ for(const file of ['shared/atlas.mjs','shared/rules.mjs','shared/modes.mjs','ser
       'const images='+JSON.stringify(sprites)+';\nexport const art=i=>images[i];');
   }
   if(file==='client/main.mjs'){
-    source=source.replace("$('quick').onclick=()=>enter({type:'quick'});","$('quick').hidden=true;");
+    source=source.replace("$('quick').onclick=requestQuick;","$('quick').hidden=true;");
     source="import { Practice } from '../scripts/practice-client.mjs';\n"+source
       .replace(/  const configured=[\s\S]*?  socket=new WebSocket\(url\);/,'  socket=new Practice();')
       .replace(/history\.replaceState\([^\n]+/g,'')
@@ -41,7 +41,7 @@ for(const file of ['shared/atlas.mjs','shared/rules.mjs','shared/modes.mjs','ser
 let html=assets(read('client/index.html')).replace('<body>','<body data-local-room>').replace('<link rel="stylesheet" href="style.css">',
   '<style>'+assets(read('client/style.css'))+' #password{display:none}#invite{pointer-events:none}#invite>span:last-child,.private{display:none!important}</style>')
   .replace('Tank Rush — Танковая арена','Tank Rush — Тренировка')
-  .replace('Создать комнату','Настроить бой').replace('Войти в комнату','Быстрый бой')
+  .replace('Создать комнату','Настроить бой').replace('Список комнат','Быстрый бой')
   .replace('data-icon="login"','data-icon="play"')
   .replace('id="invite" class="hudBox" title="Скопировать ссылку на комнату"','id="invite" class="hudBox" disabled style="opacity:1"')
   .replace('Пригласите друга по коду комнаты','Свободный заезд')
@@ -50,9 +50,9 @@ let html=assets(read('client/index.html')).replace('<body>','<body data-local-ro
   .replace('<script type="module" src="main.mjs"></script>','<script type="importmap">'+JSON.stringify({imports})+'</script><script type="module">import "tankrush/main.mjs";</script>');
 if(atlasBuild){
   html=html.replace('Tank Rush — Тренировка','Tank Rush — Атлас арен')
-    .replace('Быстрый бой</button>','Выбрать арену</button>')
+    .replace('Быстрый бой</span></button>','Выбрать арену</span></button>')
     .replace('</style>','#createRoom,#joinRoom{display:none!important} .atlas-tip{color:#bce7de;font-size:.9rem}</style>')
-    .replace('Выбрать арену</button>','Выбрать арену</button><p class="atlas-tip">22 арены · 11 режимов · игра с ботами</p>');
+    .replace('Выбрать арену</span></button>','Выбрать арену</span></button><p class="atlas-tip">22 арены · 11 режимов · игра с ботами</p>');
 }
 if(dam){
   html=html.replace('Tank Rush — Тренировка','Tank Rush — Бирюзовая дамба')

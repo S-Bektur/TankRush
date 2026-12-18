@@ -692,3 +692,44 @@ p,#error{font:normal 1.01rem/1.47 var(--text);color:#c8dcf8;margin:1rem 0 0}
  .roomSetup #roomMapCanvas{height:7.2rem}
  #modal:has(.roomSetup:not([hidden])){padding:.55rem .8rem .1rem}
 }
+
+/* Matchmaking and code-only lobbies. */
+#menu .launch #joinRoom{grid-column:1;grid-row:2;background:linear-gradient(#315c76,#213c58)}
+#menu .launch #createRoom{grid-column:2;grid-row:2}
+#menu .launch #quick[hidden]~#joinRoom,#menu .launch #quick[hidden]+#createRoom{grid-column:1/-1;grid-row:auto}
+#menu .launch #quick:disabled{filter:saturate(.72);opacity:.85}
+#modal:has(.lobby:not([hidden])){
+  --lobby-label:#b9d0ce;--lobby-green:#a7f2c6;--lobby-line:#4a676b;
+  width:36rem;max-width:94vw;color:#f0fbf1;
+  border:1px solid #547277;border-radius:1rem;
+  background:linear-gradient(148deg,#263b3c,#172934 72%);box-shadow:0 14px 48px #07131bd2;
+}
+#modal:has(.lobby:not([hidden])) .dialogTop{margin-bottom:.8rem;padding-bottom:.62rem;border-bottom:1px solid #54727688}
+#modal:has(.lobby:not([hidden])) .dialogTop h2{font:850 clamp(1.32rem,4vw,1.86rem)/1.14 system-ui,sans-serif;text-transform:none;letter-spacing:-.02em;text-shadow:none}
+.lobby .lobbyTabs{display:grid;grid-template-columns:1fr 1fr;gap:.28rem;background:#142a33;border:1px solid var(--lobby-line);border-radius:.7rem;padding:.22rem;margin-bottom:.78rem}
+.lobby .lobbyTabs button{display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.67rem;padding:.4rem;border:1px solid transparent;border-radius:.51rem;background:transparent;color:var(--lobby-label);box-shadow:none;font:770 .91rem/1 system-ui}
+.lobby .lobbyTabs button[aria-selected=true]{background:#335c51;border-color:#73b596;color:#f1fff4}
+.lobby #lobbyCount{min-width:1.15rem;padding:.15rem .24rem;border-radius:.42rem;background:#172d32;color:var(--lobby-green);font-size:.7rem}
+.lobby .lobbyHeading{display:flex;justify-content:space-between;align-items:center;gap:.65rem;padding:.24rem 0;margin-bottom:.42rem}
+.lobby #lobbyStatus,.lobby #joinHint,.lobby .lobbyFallback p{margin:0;color:var(--lobby-label);font:500 .85rem/1.35 system-ui,sans-serif;text-align:left}
+.lobby #lobbyRefresh,.lobby #quickRetry{border:1px solid var(--lobby-line);border-radius:.55rem;background:#223d45;color:#e1f5ed;min-height:2.45rem;padding:.36rem .61rem;font:750 .8rem/1.1 system-ui;box-shadow:none}
+.lobby .lobbyFallback{padding:.8rem;background:#253f40;border:1px solid #649785;border-radius:.75rem;margin-bottom:.56rem;}
+.lobby .lobbyFallback strong{display:block;color:#effdf5;font:800 1rem/1.16 system-ui,sans-serif;margin-bottom:.32rem}
+.lobby .lobbyActions{display:flex;align-items:stretch;gap:.45rem;flex-wrap:wrap;margin-top:.66rem}
+.lobby #quickBots,.lobby #joinSubmit{min-height:2.7rem;padding:.45rem .72rem;margin:0;background:linear-gradient(#ffe18f,#ffb64c);border:1px solid #ffdf9d;border-radius:.56rem;color:#36261b;box-shadow:0 .15rem #a86d29;font:850 .9rem/1.1 system-ui,sans-serif;text-transform:none;text-shadow:none;letter-spacing:0}
+.lobby #quickBots{flex:1}
+.lobby #rooms{display:grid;gap:.42rem;max-height:53dvh;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;}
+.lobby #rooms:empty{min-height:.5rem}
+.lobby #rooms .room{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.55rem;margin:0;padding:.64rem .7rem;background:#1f333b;border:1px solid var(--lobby-line);border-radius:.63rem;box-shadow:none;color:#f1fff5;min-height:3.64rem;}
+.lobby #rooms .room:enabled:hover{background:#2a4949;border-color:#78b690}
+.lobby #rooms .room strong{display:block;overflow:hidden;text-overflow:ellipsis;font:790 .97rem/1.12 system-ui,sans-serif;}
+.lobby #rooms .room small{margin-top:.24rem;color:var(--lobby-label);font:500 .74rem/1.14 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis}
+.lobby #rooms .room i{min-width:3.05rem;text-align:center;background:#152b35;border:1px solid #4b7377;border-radius:.48rem;padding:.29rem;color:var(--lobby-green);font:800 .78rem/1.14 system-ui,sans-serif}
+.lobby #lobbyCode{padding:.39rem .24rem .74rem}
+.lobby .lobbyCodeLabel{display:block;margin-top:.85rem;font:700 .84rem/1.2 system-ui,sans-serif}
+.lobby #lobbyCode .codeRow{margin:.37rem 0 .15rem}
+.lobby #lobbyCode input{font-size:16px}
+.lobby #joinCode::placeholder{letter-spacing:.13em}
+.lobby #joinPassword{margin-top:.6rem;min-height:2.61rem;background:#172b34}
+.lobby :is(button,input):focus-visible{outline:2px solid #b4ffdb;outline-offset:2px}
+@media(max-width:480px){.lobby #rooms{max-height:48dvh}.lobby .lobbyHeading{gap:.3rem}.lobby .lobbyFallback{padding:.66rem}.lobby .lobbyTabs button{min-height:2.8rem}}
