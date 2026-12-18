@@ -3,10 +3,11 @@ import { $, tick, tankButtons, tankShortcut, mark, showTank, toast, sound, get, 
 import { makeGround } from './terrain.mjs';
 import { Battle } from './battle.mjs';
 
-import {allowedClasses,respawnTimes,MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
+import {applySettings,allowedClasses,respawnTimes,MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
 let kind=Number(get('kind','0')),map=Number(get('map','0')),bots=3;
 if(!validTank(kind))kind=roster[0];
 if(!mapIds.includes(map))map=mapIds[0];
+let synced=false,settingsTimer;
 let socket,battle,dialog='',listTimer,waiting=false,retry=1;
 const modal=$('modal');
 const randomName=()=>['Пилот','Барс','Турбо','Тулпар','Комета','Беркут','Ракета','Буран'][Math.floor(Math.random()*8)]+'_'+Math.floor(100+Math.random()*900);
@@ -60,11 +61,17 @@ function changeBots(n){
 $('minus').onclick=()=>changeBots(bots-1);
 $('plus').onclick=()=>changeBots(bots+1);
 
-for(const id of ['ults','heals']){
-  $(id).checked=settings[id];$(id).disabled=!settings[id];
+function fillOptions(){
+  const selected=$('mode').value;
+  $('mode').replaceChildren();
+  for(const id of ['ults','heals']){
+    $(id).checked=settings[id];$(id).disabled=!settings[id];
+  }
+  $('respawn').replaceChildren(...respawnTimes.map(n=>new Option(n+' сек.',n,n===settings.respawn,n===settings.respawn)));
+  for(const [id,[name]] of Object.entries(MODES))$('mode').add(new Option(name,id));
+  if(Object.hasOwn(MODES,selected))$('mode').value=selected;
 }
-$('respawn').replaceChildren(...respawnTimes.map(n=>new Option(n+' сек.',n,n===settings.respawn,n===settings.respawn)));
-for(const [id,[name]] of Object.entries(MODES))$('mode').add(new Option(name,id));
+fillOptions();
 const classLabels={'Лёгкий':'Лёгкие','Средний':'Средние','Тяжёлый':'Тяжёлые'};
 const chosenClasses=()=>[...$('allowed').querySelectorAll('input:checked')].map(el=>el.value);
 function refreshTank(preferred){
@@ -114,7 +121,7 @@ function fail(message){
   $('error').textContent=message;
 }
 function send(packet){
-  if(!socket||socket.readyState!==1)return false;
+  if(!synced||!socket||socket.readyState!==1)return false;
   socket.send(JSON.stringify(packet));
   return true;
 }
@@ -176,6 +183,32 @@ function rooms(items){
     root.append(btn);
   }
 }
+function acceptSettings(message){
+  clearTimeout(settingsTimer);
+  try{
+    if(message.schema!==1)throw Error('schema');
+    if(applySettings(message.config)){
+      if(!validTank(kind))kind=roster[0];
+      if(map!==-1&&!mapIds.includes(map))map=mapIds[0];
+      tankButtons($('tanks'),chooseTank);
+      showTank(kind);
+      $('maps').replaceChildren();
+      $('randomMap').classList.toggle('picked',map===-1);
+      if(dialog==='create')prepareMaps();
+      fillOptions();
+      modeChanged();
+      syncReplay(get('replay','1')!=='0');
+      toast('Настройки боя обновлены');
+    }
+  }catch{
+    setConnected('off','Обновите игру');
+    return;
+  }
+  synced=true;
+  retry=1;
+  setConnected('on','В сети');
+  if(dialog==='join'){send({type:'list'});$('error').hidden=true}
+}
 function connect(){
   const configured=document.querySelector('meta[name="game-server"]').content;
   const url=configured||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
@@ -186,13 +219,14 @@ function connect(){
   }
   socket=new WebSocket(url);
   socket.onopen=()=>{
-    retry=1;
-    setConnected('on','В сети');
-    if(dialog==='join'){send({type:'list'});$('error').hidden=true}
+    setConnected('off','Синхронизация');
+    settingsTimer=setTimeout(()=>socket.close(),8000);
+    socket.send(JSON.stringify({type:'settings'}));
   };
   socket.onmessage=e=>{
     const m=JSON.parse(e.data);
     switch(m.type){
+      case 'settings':if(!synced&&!battle)acceptSettings(m);break;
       case 'joined':start(m);break;
       case 'state':
         if(battle&&battle.round!==m.match.round)start({...battle.info,map:m.match.map,round:m.match.round});
@@ -203,6 +237,7 @@ function connect(){
     }
   };
   socket.onclose=()=>{
+    clearTimeout(settingsTimer);synced=false;
     setConnected('off','Нет связи');
     waiting=false;
     if(battle){home();toast('Связь с сервером прервалась. Подключаемся снова…')}
@@ -249,11 +284,13 @@ function openDialog(id,title){
 $('createRoom').onclick=()=>openDialog('create','Настройка боя');
 $('joinRoom').onclick=()=>openDialog('join','Войти в комнату');
 $('preferences').onclick=()=>openDialog('personal','Настройки');
+const defaultReplayNote=$('replayNote').textContent;
 function syncReplay(on){
   for(const id of ['myReplay','pauseReplay']){
     $(id).disabled=!settings.replay;$(id).checked=settings.replay&&on;
   }
-  if(!settings.replay)$('replayNote').textContent='Повтор отключён в настройках сервера.';
+  if(settings.replay)$('replayNote').textContent=defaultReplayNote;
+  else $('replayNote').textContent='Повтор отключён в настройках сервера.';
 }
 syncReplay(get('replay','1')!=='0');
 for(const id of ['myReplay','pauseReplay'])$(id).onchange=()=>{

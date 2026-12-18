@@ -15,153 +15,158 @@ function num(obj,key,min,max,whole=true,label='Игра'){
   if(!Number.isFinite(n)||n<min||n>max||(whole&&!Number.isInteger(n)))bad(label+' / '+key,(whole?'целое ':'')+min+'…'+max);
   return n;
 }
-export function enabledKeys(section,names){
-  const group=config[section];
-  keys(group,names,section);
-  const ids=names.flatMap((name,i)=>flag(group,name,section)?[i]:[]);
-  if(!ids.length)bad(section,'хотя бы один включённый вариант');
-  return ids;
-}
-keys(config,['Игра','Танки','Режимы','Карты','Ультимейты','Классы по режимам'],'Настройки');
-const game=config['Игра'];
-keys(game,['Ульты','Аптечки','Камера смерти','Серии убийств','Интервал серии (сек)','Неудержимый (убийств)','Защита при появлении (сек)','Возрождение по умолчанию (сек)'],'Игра');
-export const settings={
-  ults:flag(game,'Ульты'),heals:flag(game,'Аптечки'),replay:flag(game,'Камера смерти'),
-  streaks:flag(game,'Серии убийств'),comboMs:1000*num(game,'Интервал серии (сек)',1,60,false),
-  unstoppable:num(game,'Неудержимый (убийств)',4,100),
-  shield:1000*num(game,'Защита при появлении (сек)',0,30,false),
-  respawn:num(game,'Возрождение по умолчанию (сек)',3,30)
-};
-export const modeClasses=config['Классы по режимам']??{};
-const fields=['Включён','Класс','Броня','Урон за снаряд','Скорость','Перезарядка (мс)','Поворот башни','Поворот корпуса','Разгон (сек)','Торможение (сек)'];
-if(!config['Танки'])bad('Танки','объект');
-// Rules and geometry are shared. Only the server advances the simulation.
-export const TANKS = [
-  {name:'Шторм', role:'Средний', radius:25, color:'#44baff'},
-  {name:'Титан', role:'Тяжёлый', radius:29, color:'#ff6757',
-    volley:[[-10,0],[10,0]]},
-  {name:'Искра', role:'Лёгкий', radius:22, color:'#b6f442'},
-  {name:'Фантом', role:'Плазма', radius:24, color:'#ce8bff'},
-  {name:'Вулкан', role:'Залп веером', radius:26, color:'#ffad42',
-    volley:[[-8,-.145],[0,0],[8,.145]], preferredDistance:125},
-  {name:'Шершень', role:'Очередь', radius:23, color:'#ffda26',
-    burst:3, burstGap:110, preferredDistance:270},
-  {name:'Ледник',role:'Криопушка',radius:27,color:'#90edff'},
-  {name:'Зевс',role:'Цепной разряд',radius:24,color:'#68aaff'},
-  {name:'Жнец',role:'Вампир',radius:23,color:'#ff5476'},
-  {name:'Сапёр',role:'Гранатомёт',radius:27,color:'#cfda69'},
-  {name:'Зеркало',role:'Рикошет',radius:25,color:'#5fffe3'},
-  {name:'Химера',role:'Яд',radius:25,color:'#98ff33'},
-  {name:'Голиаф',role:'Артиллерия',radius:30,color:'#ffac71',preferredDistance:430},
-  {name:'Вихрь',role:'Перехватчик',radius:23,color:'#22eddb',volley:[[-7,0],[7,0]],preferredDistance:225},
-  {name:'Стриж',role:'Разведчик',radius:21,color:'#ff639d',burst:2,burstGap:85,preferredDistance:175},
-  {name:'Медик',role:'Поддержка',radius:25,color:'#35eb8b',preferredDistance:230},
-  {name:'Бастион',role:'Штурмовой',radius:30,color:'#ff8b31',preferredDistance:155},
-  {name:'Разряд',role:'Диверсант',radius:21,color:'#ffe338',volley:[[-5,0],[5,0]]},
-  {name:'Тень',role:'Снайпер',radius:22,color:'#cd79ff',preferredDistance:380},
-  {name:'Сокол',role:'Связной',radius:22,color:'#50f5bb',preferredDistance:180},
-  {name:'Фурия',role:'Пулемёт',radius:25,color:'#ff4841',burst:3,burstGap:80},
-  {name:'Эхо',role:'Акустика',radius:25,color:'#36ccff',preferredDistance:150},
-  {name:'Кобра',role:'Ракетчик',radius:26,color:'#b3ec25',volley:[[-9,-.04],[9,.04]]},
-  {name:'Таран',role:'Прорыв',radius:30,color:'#ff9017',preferredDistance:95},
-  {name:'Страж',role:'Защитник',radius:29,color:'#ffde70',preferredDistance:185},
-  {name:'Орион',role:'Гравитация',radius:29,color:'#bd5aff',preferredDistance:155}
-].map(spec=>{
-  const t={volley:[[0,0]],burst:1,burstGap:0,...spec};
-  const label='Танки / '+t.name;
-  const v=config['Танки'][t.name];
-  const number=(key,min,max,whole=true)=>num(v,key,min,max,whole,label);
-  if(!v||!CLASSES.includes(v['Класс']))bad(label+' / Класс',CLASSES.join(', '));
-  const result={...t,enabled:flag(v,'Включён',label),group:v['Класс'],
-    hp:number('Броня',1,10000),speed:number('Скорость',1,900),
-    damage:number('Урон за снаряд',1,10000)*t.volley.length*t.burst,
-    reload:number('Перезарядка (мс)',60,60000),turretSpeed:number('Поворот башни',1,1440),
-    hullRate:number('Поворот корпуса',1,1440),accelTime:number('Разгон (сек)',.01,30,false),
-    brakeTime:number('Торможение (сек)',.01,30,false),
-    velocity:t.name==='Голиаф'?0:t.name==='Зевс'?840:number('Скорость снаряда',1,3000)};
-  keys(v,fields.concat(result.velocity&&t.name!=='Зевс'?['Скорость снаряда']:[]),label);
-  return result;
-});
-keys(config['Танки'],TANKS.map(t=>t.name),'Танки');
-// Each ability declares only the parameters that its simulation consumes.
-const parameters={
-  charge:["Скорость зарядки (×)", 0, 10, false],
-  ms:["Длительность (сек)", 0.1, 120, false],
-  speed:["Скорость танка (×)", 0.1, 4, false],
-  rate:["Скорострельность (×)", 0.25, 5, false],
-  turret:["Поворот башни (×)", 0.1, 5, false],
-  turn:["Поворот корпуса (×)", 0.1, 5, false],
-  accel:["Разгон (×)", 0.1, 10, false],
-  heal:["Лечение", 0, 10000],
-  resist:["Снижение урона (%)", 0, 100],
-  damage:["Урон", 0, 10000],
-  power:["Урон (×)", 0.1, 5, false],
-  count:["Количество", 1, 36],
-  velocity:["Скорость снаряда", 1, 3000],
-  life:["Время полёта (мс)", 50, 8000],
-  spread:["Шаг веера (рад)", 0, 1, false],
-  burn:["Урон огня", 0, 10000],
-  interval:["Интервал (мс)", 100, 10000],
-  linger:["Время действия зоны (сек)", 0.1, 90, false],
-  radius:["Радиус", 30, 900],
-  guidance:["Поворот ракеты (°/с)", 1, 1440],
-  drain:["Вампиризм (%)", 0, 100],
-  range:["Дальность установки", 50, 350],
-  delay:["Задержка (мс)", 0, 10000],
-  speedShot:["Скорость снаряда (×)", 0.25, 3, false],
-  gap:["Интервал облаков (мс)", 100, 4000],
-  spacing:["Разброс", 0, 200],
-  duration:["Замедление (сек)", 0.1, 30, false],
-  slow:["Замедление (%)", 0, 95],
-  steal:["Снятие заряда (%)", 0, 100],
-  force:["Смещение", 0, 300]
-};
-keys(config['Ультимейты'],TANKS.map(t=>t.name),'Ультимейты');
-export const ULTS=[
-  ['Перегрузка','ϟ','charge ms speed rate turret','{ms} с. Скорость ×{speed}, стрельба ×{rate}, поворот башни ×{turret}.'],
-  ['Крепость','⬡','charge ms speed heal resist','+{heal} HP. Защита {resist}%, скорость ×{speed} на {ms} с.'],
-  ['Форсаж','»','charge ms speed accel turn damage','{ms} с. Скорость ×{speed}, разгон ×{accel}, поворот ×{turn}. Таран — {damage} урона.'],
-  ['Призрак','◐','charge ms speed power','Невидимость на {ms} с, скорость ×{speed}. Первый выстрел снимает её и наносит урон ×{power}.'],
-  ['Огненный шторм','✹','charge ms count damage velocity life spread burn interval linger radius','{count} огненных шаров по {damage}. Огонь наносит {burn} урона каждые {interval} мс в течение {linger} с.'],
-  ['Ракетный рой','✦','charge ms count damage velocity life interval guidance','{count} самонаводящихся ракет по {damage} урона с интервалом {interval} мс.'],
-  ['Абсолютный ноль','❄','charge ms radius','Замораживает врагов в радиусе {radius} на {ms} с.'],
-  ['Гроза','ϟ','charge ms damage interval radius','{ms} с. Бьёт ближайшего врага в радиусе {radius} на {damage} каждые {interval} мс.'],
-  ['Жажда крови','♦','charge ms drain power','На {ms} с вампиризм растёт до {drain}%, урон ×{power}.'],
-  ['Минное поле','✹','charge count damage radius range delay linger','До {count} мин по {damage} урона на {linger} с. Взвод через {delay} мс.'],
-  ['Отражение','◇','charge ms power speedShot','На {ms} с возвращает снаряды отправителю. Урон ×{power}, скорость ×{speedShot}.'],
-  ['Заражение','☣','charge ms radius damage interval gap linger','{ms} с оставляет облака на {linger} с. Яд наносит {damage} урона каждые {interval} мс.'],
-  ['Бомбардировка','⌖','charge ms count damage radius delay interval spacing','{count} ударов по {damage} в точку прицела через стены. Радиус взрыва {radius}.'],
-  ['Циклон','🌀','charge ms radius damage interval','{ms} с отклоняет снаряды и наносит {damage} урона каждые {interval} мс в радиусе {radius}. Стены защищают.'],
-  ['Шквал','➤','charge count damage velocity life','{count} снарядов по кругу, по {damage} урона. Скорость {velocity}.'],
-  ['Ремонтный импульс','✚','charge heal radius','Восстанавливает до {heal} HP себе и союзникам в радиусе {radius}. Не воскрешает.'],
-  ['Ударная волна','◉','charge damage radius duration slow','Наносит {damage} урона в радиусе {radius} и замедляет на {slow}% на {duration} с.'],
-  ['ЭМИ','ϟ','charge damage radius steal','Снимает до {steal}% заряда ульты и наносит {damage} урона врагам в радиусе {radius}.'],
-  ['Пробой','✧','charge damage velocity life','Сквозной выстрел на {damage} урона по каждому танку до первой стены. Скорость {velocity}.'],
-  ['Попутный ветер','»','charge ms radius speed','Ускоряет себя и союзников в радиусе {radius} в {speed} раза на {ms} с.'],
-  ['Раскалённые стволы','✹','charge ms rate power speed','На {ms} с стрельба ×{rate}, урон ×{power}, скорость ×{speed}.'],
-  ['Звуковой удар','◎','charge damage radius force','Наносит {damage} урона и отбрасывает врагов на {force} в радиусе {radius}.'],
-  ['Каскад','✦','charge count damage velocity life spread','Запускает веер из {count} снарядов по {damage} урона. Скорость {velocity}.'],
-  ['Прорыв','»','charge ms speed accel turn damage resist','На {ms} с скорость ×{speed}, защита {resist}%. Таран — {damage} урона каждому врагу один раз.'],
-  ['Эгида','⬡','charge ms radius resist','На {ms} с снижает входящий урон на {resist}% себе и союзникам в радиусе {radius}.'],
-  ['Сингулярность','◉','charge ms radius damage interval force','{ms} с притягивает врагов в радиусе {radius} и наносит {damage} урона каждые {interval} мс.']
-].map(([name,icon,spec,description],i)=>{
-  const tank=TANKS[i].name, label='Ультимейты / '+tank;
-  const values=config['Ультимейты'][tank], fields=spec.split(' ');
-  keys(values,fields.map(f=>parameters[f][0]),label);
-  const u={name,icon,ms:0};
-  for(const f of fields){
-    const [key,min,max,integer=true]=parameters[f];
-    u[f]=num(values,key,min,max,integer,label);
+export function compileRules(config){
+  function enabledKeys(section,names){
+    const group=config[section];
+    keys(group,names,section);
+    const ids=names.flatMap((name,i)=>flag(group,name,section)?[i]:[]);
+    if(!ids.length)bad(section,'хотя бы один включённый вариант');
+    return ids;
   }
-  u.info=description.replace(/{(\w+)}/g,(_,f)=>String(u[f]).replace('.',','));
-  for(const f of ['ms','linger','duration'])if(f in u)u[f]=Math.round(u[f]*1000);
-  return u;
-});
-export const roster=TANKS.flatMap((t,i)=>t.enabled?[i]:[]);
-if(!roster.length)bad('Танки','включите хотя бы один танк');
+  keys(config,['Игра','Танки','Режимы','Карты','Ультимейты','Классы по режимам'],'Настройки');
+  const game=config['Игра'];
+  keys(game,['Ульты','Аптечки','Камера смерти','Серии убийств','Интервал серии (сек)','Неудержимый (убийств)','Защита при появлении (сек)','Возрождение по умолчанию (сек)'],'Игра');
+  const settings={
+    ults:flag(game,'Ульты'),heals:flag(game,'Аптечки'),replay:flag(game,'Камера смерти'),
+    streaks:flag(game,'Серии убийств'),comboMs:1000*num(game,'Интервал серии (сек)',1,60,false),
+    unstoppable:num(game,'Неудержимый (убийств)',4,100),
+    shield:1000*num(game,'Защита при появлении (сек)',0,30,false),
+    respawn:num(game,'Возрождение по умолчанию (сек)',3,30)
+  };
+  const modeClasses=config['Классы по режимам']??{};
+  const fields=['Включён','Класс','Броня','Урон за снаряд','Скорость','Перезарядка (мс)','Поворот башни','Поворот корпуса','Разгон (сек)','Торможение (сек)'];
+  if(!config['Танки'])bad('Танки','объект');
+  // Rules and geometry are shared. Only the server advances the simulation.
+  const TANKS = [
+    {name:'Шторм', role:'Средний', radius:25, color:'#44baff'},
+    {name:'Титан', role:'Тяжёлый', radius:29, color:'#ff6757',
+      volley:[[-10,0],[10,0]]},
+    {name:'Искра', role:'Лёгкий', radius:22, color:'#b6f442'},
+    {name:'Фантом', role:'Плазма', radius:24, color:'#ce8bff'},
+    {name:'Вулкан', role:'Залп веером', radius:26, color:'#ffad42',
+      volley:[[-8,-.145],[0,0],[8,.145]], preferredDistance:125},
+    {name:'Шершень', role:'Очередь', radius:23, color:'#ffda26',
+      burst:3, burstGap:110, preferredDistance:270},
+    {name:'Ледник',role:'Криопушка',radius:27,color:'#90edff'},
+    {name:'Зевс',role:'Цепной разряд',radius:24,color:'#68aaff'},
+    {name:'Жнец',role:'Вампир',radius:23,color:'#ff5476'},
+    {name:'Сапёр',role:'Гранатомёт',radius:27,color:'#cfda69'},
+    {name:'Зеркало',role:'Рикошет',radius:25,color:'#5fffe3'},
+    {name:'Химера',role:'Яд',radius:25,color:'#98ff33'},
+    {name:'Голиаф',role:'Артиллерия',radius:30,color:'#ffac71',preferredDistance:430},
+    {name:'Вихрь',role:'Перехватчик',radius:23,color:'#22eddb',volley:[[-7,0],[7,0]],preferredDistance:225},
+    {name:'Стриж',role:'Разведчик',radius:21,color:'#ff639d',burst:2,burstGap:85,preferredDistance:175},
+    {name:'Медик',role:'Поддержка',radius:25,color:'#35eb8b',preferredDistance:230},
+    {name:'Бастион',role:'Штурмовой',radius:30,color:'#ff8b31',preferredDistance:155},
+    {name:'Разряд',role:'Диверсант',radius:21,color:'#ffe338',volley:[[-5,0],[5,0]]},
+    {name:'Тень',role:'Снайпер',radius:22,color:'#cd79ff',preferredDistance:380},
+    {name:'Сокол',role:'Связной',radius:22,color:'#50f5bb',preferredDistance:180},
+    {name:'Фурия',role:'Пулемёт',radius:25,color:'#ff4841',burst:3,burstGap:80},
+    {name:'Эхо',role:'Акустика',radius:25,color:'#36ccff',preferredDistance:150},
+    {name:'Кобра',role:'Ракетчик',radius:26,color:'#b3ec25',volley:[[-9,-.04],[9,.04]]},
+    {name:'Таран',role:'Прорыв',radius:30,color:'#ff9017',preferredDistance:95},
+    {name:'Страж',role:'Защитник',radius:29,color:'#ffde70',preferredDistance:185},
+    {name:'Орион',role:'Гравитация',radius:29,color:'#bd5aff',preferredDistance:155}
+  ].map(spec=>{
+    const t={volley:[[0,0]],burst:1,burstGap:0,...spec};
+    const label='Танки / '+t.name;
+    const v=config['Танки'][t.name];
+    const number=(key,min,max,whole=true)=>num(v,key,min,max,whole,label);
+    if(!v||!CLASSES.includes(v['Класс']))bad(label+' / Класс',CLASSES.join(', '));
+    const result={...t,enabled:flag(v,'Включён',label),group:v['Класс'],
+      hp:number('Броня',1,10000),speed:number('Скорость',1,900),
+      damage:number('Урон за снаряд',1,10000)*t.volley.length*t.burst,
+      reload:number('Перезарядка (мс)',60,60000),turretSpeed:number('Поворот башни',1,1440),
+      hullRate:number('Поворот корпуса',1,1440),accelTime:number('Разгон (сек)',.01,30,false),
+      brakeTime:number('Торможение (сек)',.01,30,false),
+      velocity:t.name==='Голиаф'?0:t.name==='Зевс'?840:number('Скорость снаряда',1,3000)};
+    keys(v,fields.concat(result.velocity&&t.name!=='Зевс'?['Скорость снаряда']:[]),label);
+    return result;
+  });
+  keys(config['Танки'],TANKS.map(t=>t.name),'Танки');
+  // Each ability declares only the parameters that its simulation consumes.
+  const parameters={
+    charge:["Скорость зарядки (×)", 0, 10, false],
+    ms:["Длительность (сек)", 0.1, 120, false],
+    speed:["Скорость танка (×)", 0.1, 4, false],
+    rate:["Скорострельность (×)", 0.25, 5, false],
+    turret:["Поворот башни (×)", 0.1, 5, false],
+    turn:["Поворот корпуса (×)", 0.1, 5, false],
+    accel:["Разгон (×)", 0.1, 10, false],
+    heal:["Лечение", 0, 10000],
+    resist:["Снижение урона (%)", 0, 100],
+    damage:["Урон", 0, 10000],
+    power:["Урон (×)", 0.1, 5, false],
+    count:["Количество", 1, 36],
+    velocity:["Скорость снаряда", 1, 3000],
+    life:["Время полёта (мс)", 50, 8000],
+    spread:["Шаг веера (рад)", 0, 1, false],
+    burn:["Урон огня", 0, 10000],
+    interval:["Интервал (мс)", 100, 10000],
+    linger:["Время действия зоны (сек)", 0.1, 90, false],
+    radius:["Радиус", 30, 900],
+    guidance:["Поворот ракеты (°/с)", 1, 1440],
+    drain:["Вампиризм (%)", 0, 100],
+    range:["Дальность установки", 50, 350],
+    delay:["Задержка (мс)", 0, 10000],
+    speedShot:["Скорость снаряда (×)", 0.25, 3, false],
+    gap:["Интервал облаков (мс)", 100, 4000],
+    spacing:["Разброс", 0, 200],
+    duration:["Замедление (сек)", 0.1, 30, false],
+    slow:["Замедление (%)", 0, 95],
+    steal:["Снятие заряда (%)", 0, 100],
+    force:["Смещение", 0, 300]
+  };
+  keys(config['Ультимейты'],TANKS.map(t=>t.name),'Ультимейты');
+  const ULTS=[
+    ['Перегрузка','ϟ','charge ms speed rate turret','{ms} с. Скорость ×{speed}, стрельба ×{rate}, поворот башни ×{turret}.'],
+    ['Крепость','⬡','charge ms speed heal resist','+{heal} HP. Защита {resist}%, скорость ×{speed} на {ms} с.'],
+    ['Форсаж','»','charge ms speed accel turn damage','{ms} с. Скорость ×{speed}, разгон ×{accel}, поворот ×{turn}. Таран — {damage} урона.'],
+    ['Призрак','◐','charge ms speed power','Невидимость на {ms} с, скорость ×{speed}. Первый выстрел снимает её и наносит урон ×{power}.'],
+    ['Огненный шторм','✹','charge ms count damage velocity life spread burn interval linger radius','{count} огненных шаров по {damage}. Огонь наносит {burn} урона каждые {interval} мс в течение {linger} с.'],
+    ['Ракетный рой','✦','charge ms count damage velocity life interval guidance','{count} самонаводящихся ракет по {damage} урона с интервалом {interval} мс.'],
+    ['Абсолютный ноль','❄','charge ms radius','Замораживает врагов в радиусе {radius} на {ms} с.'],
+    ['Гроза','ϟ','charge ms damage interval radius','{ms} с. Бьёт ближайшего врага в радиусе {radius} на {damage} каждые {interval} мс.'],
+    ['Жажда крови','♦','charge ms drain power','На {ms} с вампиризм растёт до {drain}%, урон ×{power}.'],
+    ['Минное поле','✹','charge count damage radius range delay linger','До {count} мин по {damage} урона на {linger} с. Взвод через {delay} мс.'],
+    ['Отражение','◇','charge ms power speedShot','На {ms} с возвращает снаряды отправителю. Урон ×{power}, скорость ×{speedShot}.'],
+    ['Заражение','☣','charge ms radius damage interval gap linger','{ms} с оставляет облака на {linger} с. Яд наносит {damage} урона каждые {interval} мс.'],
+    ['Бомбардировка','⌖','charge ms count damage radius delay interval spacing','{count} ударов по {damage} в точку прицела через стены. Радиус взрыва {radius}.'],
+    ['Циклон','🌀','charge ms radius damage interval','{ms} с отклоняет снаряды и наносит {damage} урона каждые {interval} мс в радиусе {radius}. Стены защищают.'],
+    ['Шквал','➤','charge count damage velocity life','{count} снарядов по кругу, по {damage} урона. Скорость {velocity}.'],
+    ['Ремонтный импульс','✚','charge heal radius','Восстанавливает до {heal} HP себе и союзникам в радиусе {radius}. Не воскрешает.'],
+    ['Ударная волна','◉','charge damage radius duration slow','Наносит {damage} урона в радиусе {radius} и замедляет на {slow}% на {duration} с.'],
+    ['ЭМИ','ϟ','charge damage radius steal','Снимает до {steal}% заряда ульты и наносит {damage} урона врагам в радиусе {radius}.'],
+    ['Пробой','✧','charge damage velocity life','Сквозной выстрел на {damage} урона по каждому танку до первой стены. Скорость {velocity}.'],
+    ['Попутный ветер','»','charge ms radius speed','Ускоряет себя и союзников в радиусе {radius} в {speed} раза на {ms} с.'],
+    ['Раскалённые стволы','✹','charge ms rate power speed','На {ms} с стрельба ×{rate}, урон ×{power}, скорость ×{speed}.'],
+    ['Звуковой удар','◎','charge damage radius force','Наносит {damage} урона и отбрасывает врагов на {force} в радиусе {radius}.'],
+    ['Каскад','✦','charge count damage velocity life spread','Запускает веер из {count} снарядов по {damage} урона. Скорость {velocity}.'],
+    ['Прорыв','»','charge ms speed accel turn damage resist','На {ms} с скорость ×{speed}, защита {resist}%. Таран — {damage} урона каждому врагу один раз.'],
+    ['Эгида','⬡','charge ms radius resist','На {ms} с снижает входящий урон на {resist}% себе и союзникам в радиусе {radius}.'],
+    ['Сингулярность','◉','charge ms radius damage interval force','{ms} с притягивает врагов в радиусе {radius} и наносит {damage} урона каждые {interval} мс.']
+  ].map(([name,icon,spec,description],i)=>{
+    const tank=TANKS[i].name, label='Ультимейты / '+tank;
+    const values=config['Ультимейты'][tank], fields=spec.split(' ');
+    keys(values,fields.map(f=>parameters[f][0]),label);
+    const u={name,icon,ms:0};
+    for(const f of fields){
+      const [key,min,max,integer=true]=parameters[f];
+      u[f]=num(values,key,min,max,integer,label);
+    }
+    u.info=description.replace(/{(\w+)}/g,(_,f)=>String(u[f]).replace('.',','));
+    for(const f of ['ms','linger','duration'])if(f in u)u[f]=Math.round(u[f]*1000);
+    return u;
+  });
+  const roster=TANKS.flatMap((t,i)=>t.enabled?[i]:[]);
+  if(!roster.length)bad('Танки','включите хотя бы один танк');
+
+  const mapIds=enabledKeys('Карты',MAPS.map(m=>m.name));
+  return {settings,modeClasses,TANKS,ULTS,roster,mapIds,enabledKeys};
+}
 
 export const CELL=80, COLS=23, ROWS=15, W=COLS*CELL, H=ROWS*CELL;
-export const RESPAWN=settings.respawn*1000, SHIELD=settings.shield, MAX_PLAYERS=20;
+export const MAX_PLAYERS=20;
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 export const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 export const cellOf=(x,y)=>Math.floor(x/CELL)+COLS*Math.floor(y/CELL);
@@ -296,4 +301,11 @@ export function move(map, player, x, y, dt, others, boosted=false, slowed=false)
   if(!canX&&!canY)player.driveSpeed=0;
 }
 
-export const mapIds=enabledKeys('Карты',MAPS.map(m=>m.name));
+export let settings,modeClasses,TANKS,ULTS,roster,mapIds,enabledKeys,RESPAWN,SHIELD;
+export function installRules(next){
+  ({settings,modeClasses,TANKS,ULTS,roster,mapIds,enabledKeys}=next);
+  RESPAWN=settings.respawn*1000;
+  SHIELD=settings.shield;
+}
+installRules(compileRules(config));
+export const initialSettings=config;

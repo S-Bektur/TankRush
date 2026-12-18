@@ -1,4 +1,4 @@
-import {TANKS,CLASSES,modeClasses,roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
+import {compileRules,installRules,initialSettings,TANKS,CLASSES,modeClasses,roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
 
 const catalog={
   solo:['Каждый сам за себя','Больше всего уничтожений к концу матча. Без таймера бой бесконечный.'],
@@ -14,20 +14,34 @@ const catalog={
   race:['Гонка вооружений','Пройдите все разрешённые танки по порядку. Каждое уничтожение открывает следующий танк.']
 };
 const entries=Object.entries(catalog);
-export const MODES=Object.fromEntries(enabledKeys('Режимы',entries.map(([,v])=>v[0])).map(i=>entries[i]));
-export const respawnTimes=[...new Set([3,5,10,settings.respawn])].sort((a,b)=>a-b);
+const modesFor=enabledKeys=>Object.fromEntries(enabledKeys('Режимы',entries.map(([,v])=>v[0])).map(i=>entries[i]));
+const timesFor=settings=>[...new Set([3,5,10,settings.respawn])].sort((a,b)=>a-b);
+export let MODES=modesFor(enabledKeys),respawnTimes=timesFor(settings);
 export const FEATURES=['Песчаные коридоры и каменные укрытия','Островки воды и густые рощи','Ледяные стены и узкие проходы','Раскалённая лава отнимает броню','Перекрёстки и брошенные машины','Мосты разрушаются от выстрелов и восстанавливаются','Движущиеся платформы и взрывоопасные бочки','Фары, дождь и ограниченная видимость','Периодические песчаные бури','Юрты, река и скрытые тропы между скалами'];
 export const teams=m=>['team','flag','siege','elimination'].includes(m);
 export const ally=(a,b)=>!!a.team&&a.team===b.team;
 export const limits=m=>m==='duel'?[2,2]:m==='survival'?[1,4]:m==='royale'?[10,20]:teams(m)?[4,10]:[2,MAX_PLAYERS];
-export function allowedClasses(mode){
-  const name=catalog[mode][0],groups=modeClasses[name]??CLASSES;
+export function allowedClasses(mode,source={modeClasses,roster,TANKS}){
+  const name=catalog[mode][0],groups=source.modeClasses[name]??CLASSES;
   if(!Array.isArray(groups)||groups.some(g=>!CLASSES.includes(g)))throw Error('shared/settings.json — классы для '+name);
-  const available=CLASSES.filter(g=>groups.includes(g)&&roster.some(i=>TANKS[i].group===g));
+  const available=CLASSES.filter(g=>groups.includes(g)&&source.roster.some(i=>source.TANKS[i].group===g));
   if(!available.length)throw Error('shared/settings.json — нет доступных танков для '+name);
   return available;
 }
 for(const id of Object.keys(MODES))allowedClasses(id);
+// Validate the entire snapshot before changing live bindings.
+let signature=JSON.stringify(initialSettings);
+export function applySettings(config){
+  const key=JSON.stringify(config);
+  if(signature===key)return false;
+  const next=compileRules(config),modes=modesFor(next.enabledKeys);
+  for(const id of Object.keys(modes))allowedClasses(id,next);
+  installRules(next);
+  MODES=modes;
+  respawnTimes=timesFor(next.settings);
+  signature=key;
+  return true;
+}
 export function options(m={}){
   const mode=m.mode??Object.keys(MODES)[0];
   if(!Object.hasOwn(MODES,mode))throw Error('Режим отключён');

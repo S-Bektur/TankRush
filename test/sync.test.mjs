@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {createGameServer} from '../server/server.mjs';
+import {initialSettings,TANKS,ULTS,roster,mapIds,MAPS} from '../shared/rules.mjs';
+import {MODES,applySettings} from '../shared/modes.mjs';
+
+test('WebSocket returns the server snapshot and ignores client overrides',async t=>{
+  const game=createGameServer();
+  t.after(()=>game.stop());
+  game.server.listen(0,'127.0.0.1');
+  await once(game.server,'listening');
+  const ws=new WebSocket('ws://127.0.0.1:'+game.server.address().port+'/ws');
+  await once(ws,'open');
+  ws.send(JSON.stringify({type:'settings',config:{}}));
+  const [event]=await once(ws,'message');
+  assert.deepEqual(JSON.parse(event.data),{type:'settings',schema:1,config:initialSettings});
+  ws.close();
+});
+test('live balance refresh is atomic and reversible',t=>{
+  t.after(()=>applySettings(initialSettings));
+  const c=structuredClone(initialSettings);
+  c.Танки.Шторм['Урон за снаряд']=39;
+  c.Танки.Шторм.Скорость=231;
+  c.Ультимейты.Шторм['Длительность (сек)']=9;
+  c.Танки[TANKS[1].name].Включён=false;
+  c.Карты[MAPS[0].name]=false;
+  c.Режимы[MODES.team[0]]=false;
+  assert.equal(applySettings(c),true);
+  assert.equal(applySettings(c),false);
+  assert.equal(TANKS[0].damage,39);
+  assert.equal(TANKS[0].speed,231);
+  assert.equal(ULTS[0].ms,9000);
+  assert(!roster.includes(1)&&!mapIds.includes(0)&&!MODES.team);
+  c.Танки.Шторм.Скорость=240;
+  c['Классы по режимам'][MODES.solo[0]]=[];
+  assert.throws(()=>applySettings(c));
+  assert.equal(TANKS[0].speed,231);
+  assert.equal(applySettings(initialSettings),true);
+  assert(MODES.team&&mapIds.includes(0)&&roster.includes(1));
+});

@@ -4,10 +4,11 @@ import { randomInt } from 'node:crypto';
 import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WS from './vendor/node_modules/faye-websocket/lib/faye/websocket.js';
-import { mapIds, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
+import { initialSettings, mapIds, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
 import { options,MODES } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
 
+const snapshot=JSON.stringify({type:'settings',schema:1,config:initialSettings});
 const mime={'.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml'};
@@ -86,6 +87,9 @@ export function createGameServer() {
         break;
       case 'select':
         if(c.room)c.room.select(c.player,m.kind,now);
+        break;
+      case 'settings':
+        if(!c.sentSettings){c.sentSettings=true;send(c,snapshot)}
         break;
       case 'ping':send(c,{type:'pong'});break;
       case 'list':

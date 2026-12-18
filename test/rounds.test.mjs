@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Arena} from '../server/arena.mjs';
-import {TANKS,MAPS,distance,touches} from '../shared/rules.mjs';
+import {TANKS,ULTS,MAPS,distance,touches} from '../shared/rules.mjs';
 function teamRoom(){
   const r=new Arena('TEAM',0,false,{mode:'elimination',cap:4});
   for(let i=0;i<4;i++)r.add('Player'+i,i,0);
@@ -77,8 +77,10 @@ test('New ultimates preserve allies, prevent overheal and respect cover',()=>{
   const [a,b,c,d]=[14,16,15,0].map((i,n)=>r.add('p'+n,i,0));
   for(const [i,p] of r.players.entries())Object.assign(p,{energy:100,shield:0,x:200+65*i,y:40,hp:60});
   r.activate(a,100);assert.equal(r.bullets.length,16);
-  r.activate(c,100);assert.equal(a.hp,98);assert.equal(b.hp,60);assert.equal(c.hp,115);
-  r.activate(b,100);assert.equal(d.hp,60);assert.equal(c.hp,70);assert.equal(a.slow,3100);
+  const healed=Math.min(c.maxHp,60+ULTS[15].heal);
+  const remaining=Math.max(0,healed-ULTS[16].damage);
+  r.activate(c,100);assert.equal(a.hp,Math.min(a.maxHp,60+ULTS[15].heal));assert.equal(b.hp,60);assert.equal(c.hp,healed);
+  r.activate(b,100);assert.equal(d.hp,60);assert.equal(c.hp,remaining);assert.equal(a.slow,100+ULTS[16].duration);
   b.energy=100;Object.assign(b,{x:520,y:40});Object.assign(c,{x:520,y:200});
-  r.activate(b,300);assert.equal(c.hp,70);
+  r.activate(b,300);assert.equal(c.hp,remaining);
 });

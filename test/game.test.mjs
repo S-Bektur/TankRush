@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { MAPS,TANKS,MAX_PLAYERS,RESPAWN,SHIELD,center,cellOf,distance,touches,turnTurret } from '../shared/rules.mjs';
+import { MAPS,TANKS,ULTS,MAX_PLAYERS,RESPAWN,SHIELD,center,cellOf,distance,touches,turnTurret } from '../shared/rules.mjs';
 import { Arena, forViewer } from '../server/arena.mjs';
 import { createGameServer } from '../server/server.mjs';
 
@@ -500,9 +500,11 @@ test('storm doubles fire and increases turret speed for fifteen seconds',()=>{
 });
 test('fortress restores health and limits damage until expiration',()=>{
   const {room,p,q,use}=duel(1);
-  p.hp=140;use();assert.equal(p.hp,180);
-  room.hurt(p,q,50,500);assert.equal(p.hp,170);
-  room.hurt(p,q,50,15100);assert.equal(p.hp,120);
+  const u=ULTS[1],healed=Math.min(p.maxHp,140+u.heal);
+  p.hp=140;use();assert.equal(p.hp,healed);
+  const expected=healed-Math.round(50*(100-u.resist)/100);
+  room.hurt(p,q,50,101);assert.equal(p.hp,expected);
+  room.hurt(p,q,50,100+u.ms);assert.equal(p.hp,expected-50);
 });
 test('turbo rams each opponent once',()=>{
   const {room,p,q,use}=duel(2);

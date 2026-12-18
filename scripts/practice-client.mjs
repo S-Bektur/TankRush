@@ -1,5 +1,6 @@
 // Only included in the downloadable practice build. The same rules, renderer,
 // bot controller and respawn logic run locally without opening a network socket.
+import { initialSettings } from '../shared/rules.mjs';
 import { Arena, forViewer } from '../server/arena.mjs';
 import { $ } from '../client/ui.mjs';
 
@@ -16,6 +17,7 @@ export class Practice {
   deliver(message){this.onmessage({data:JSON.stringify(message)})}
   send(packet){
     const m=JSON.parse(packet);
+    if(m.type==='settings')return this.deliver({type:'settings',schema:1,config:initialSettings});
     const now=performance.now();
     if(m.type==='create'){
       if(!m.bots&&['duel','royale','elimination','team','flag','siege'].includes(m.mode)){
