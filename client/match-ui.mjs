@@ -68,6 +68,12 @@ export function hud(b){
     status=mode==='siege'?'🔵 '+m.bases[0].hp+'   ·   '+m.bases[1].hp+' 🔴':'🔵 '+m.score.join('  :  ')+' 🔴  / '+(mode==='flag'?3:30);
     if(m.flags.some(f=>f.carrier===p.id))status+=' · На базу!';
   }
+  if(mode==='flag'&&m.tactics?.[p.team-1]){
+    const t=m.tactics[p.team-1];
+    if(t.note)status+=' · '+t.note;
+    else if(t.escort)status+=' · Бот прикрывает флаг';
+    else if(t.recover)status+=' · Бот возвращает флаг';
+  }
   if(mode==='elimination'){
     title=team(p.team)+' · Раунд '+Math.max(1,m.leg)+' · '+m.score.join(' : ')+' / 3';
     const alive=t=>players.filter(q=>q.team===t&&!q.out).length;

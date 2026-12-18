@@ -365,6 +365,7 @@ export class Match{
     return {broken:this.broken,coverDamage,meteor:this.meteor,mode,round:this.round,map:room.mapId,score:this.score,opt:this.opt,storm:this.storm,
       leg:this.leg,legTime:left(this.legEnd),intermission:left(this.pauseUntil),legWinner:this.legWinner,
       waiting:this.start===null&&['royale','duel','elimination'].includes(mode),prep:left(this.start),time:this.end?left(this.end):0,
+      ...(room.damBots?{tactics:room.damBots.status(now)}:{}),
       flags:this.flags,homes:this.homes,bases:this.bases.map(({x,y,team,hp})=>({x,y,team,hp})),
       zone:['hill','royale'].includes(mode)?this.zone:null,wave:this.wave,break:left(this.nextWave),
       bridges:this.stage.bridges,barrels:this.stage.barrels.filter(v=>v.until<=now),platforms:this.platforms,bonuses:this.bonuses,

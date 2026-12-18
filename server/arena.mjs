@@ -5,6 +5,8 @@ import {cast,launch,pulse,fields,impact,grenade} from './weapons.mjs';
 
 import {ally,options} from '../shared/modes.mjs';
 import {Match} from './match.mjs';
+import {DamBots} from './dam-bots.mjs';
+import {AtlasBots,aimOffset} from './atlas-bots.mjs';
 const idle=()=>({x:0,y:0,a:0,fire:false});
 const botNames=['Бублик','Иней','Марс','Киви','Норд'];
 const rand=n=>Math.floor(Math.random()*n);
@@ -61,6 +63,7 @@ export function forViewer(state,id){
 function think(room,bot,now){
   if(now<bot.rethink) return;
   const level=room.opt.level;
+  if(room.atlasBots||room.damBots)return thinkAtlas(room,bot,now,level);
   bot.rethink=now+[245,125,65][level]+rand(85);
   const targets=room.players.concat(room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now)).sort((a,b)=>distance(a,bot)-distance(b,bot));
   if(!targets.length){
@@ -91,6 +94,37 @@ function think(room,bot,now){
   bot.input.range=d;
 }
 
+function thinkAtlas(room,bot,now,level){
+  // Difficulty changes aiming spread only. Plans, sensing and reaction time are shared.
+  bot.rethink=now+205+(bot.id*13%75);
+  const live=room.players.concat(room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now));
+  const vision=room.match.storm?340:625;
+  const visible=live.filter(t=>distance(bot,t)<vision&&clearPath(room.map,bot,t,6,true))
+    .sort((a,b)=>distance(bot,a)-distance(bot,b))[0];
+  if(visible){
+    if(bot.seen?.id!==visible.id||now-bot.seen.at>1000)bot.seen={id:visible.id,since:now};
+    Object.assign(bot.seen,{x:visible.x,y:visible.y,at:now});
+  }
+  const known=visible||(bot.seen&&now-bot.seen.at<1550?bot.seen:null);
+  const tactical=room.damBots?room.damBots.plan(bot,now):room.atlasBots.plan(bot,visible,known,now);
+  const goal=tactical.target||tactical.goal,point=known||goal;
+  const aim=point?Math.atan2(point.y-bot.y,point.x-bot.x)+aimOffset(level,now*.0033+bot.id*2.19,Math.random()):bot.a;
+  const delta=aim-bot.a,aimed=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.24;
+  const seenEnough=visible&&(now-bot.seen.since)>=315;
+  const fire=!!seenEnough&&aimed&&now>=bot.ready&&now>=(visible.shield||0);
+  const body=TANKS[bot.kind].radius;
+  const nearGoal=distance(bot,goal)<Math.max(27,tactical.hold||0);
+  const p=nearGoal?bot:room.damBots?waypoint(room.map,bot,goal):
+    room.atlasBots.steer(bot,goal,now,target=>clearPath(room.map,bot,target,body+.1,false));
+  const len=Math.max(distance(bot,p),1),speed=tactical.speed??(tactical.job==='escort'?.79:.85);
+  bot.input={x:(p.x-bot.x)/len*speed,y:(p.y-bot.y)/len*speed,a:aim,fire,range:point?distance(bot,point):0};
+  const d=visible?distance(bot,visible):Infinity,u=ULTS[bot.kind];
+  if(fire&&room.opt.ults&&bot.energy>=100&&d<340&&
+    (![4,6,16,17,21,25].includes(bot.kind)||d<=u.radius)&&
+    (bot.kind!==1||bot.hp<170)&&
+    (bot.kind!==15||room.players.some(q=>q.hp&&ally(q,bot)&&q.hp<q.maxHp-25&&distance(q,bot)<u.radius)))bot.request=true;
+}
+
 export class Arena {
   constructor(code,mapId,isPrivate=false,settings={}) {
     this.code=code;
@@ -105,6 +139,8 @@ export class Arena {
     this.healAt=this.map.heals.map(()=>0);
     this.nextId=1;
   }
+  enableDamBots(){if(this.opt.mode==='flag'&&this.map.theme==='dam')this.damBots=new DamBots(this)}
+  enableAtlasBots(){if(!this.map.atlasMode)return;if(this.opt.mode==='flag')this.damBots=new DamBots(this);else this.atlasBots=new AtlasBots(this)}
   get humans(){return this.players.filter(p=>!p.bot).length}
   addBots(count,now){
     for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),this.opt.kinds[(i+1)%this.opt.kinds.length],now,true);
@@ -170,6 +206,7 @@ export class Arena {
     Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
       slow:0,quakeUntil:0,haste:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
     this.match.balance(p,now);
+    if((this.atlasBots||this.damBots)&&p.bot)p.seen=null;
   }
   select(p,kind,now){
     if(this.opt.mode==='elimination'&&p.out&&!this.match.result&&this.opt.kinds.includes(kind)){
@@ -241,6 +278,8 @@ export class Arena {
     const amount=Math.min(p.hp,Math.round(damage*(100-resist)/100));
     if(!amount)return;
     p.hp-=amount;
+    if(p.bot&&this.damBots)this.damBots.damaged(p,amount,!p.hp,now);
+    if(p.bot&&this.atlasBots)this.atlasBots.damage(p,amount,!p.hp,now);
     owner.damage=(owner.damage||0)+amount;
     if(owner.byTank)(owner.byTank[weapon]??=[0,0,0])[2]+=amount;
     if(owner.id&&!owner.base)gain(owner,amount*.2);

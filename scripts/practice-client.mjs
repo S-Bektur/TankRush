@@ -27,6 +27,8 @@ export class Practice {
       try{room=this.room=new Arena('Тренировка',m.map,false,m)}
       catch(e){queueMicrotask(()=>this.deliver({type:'error',message:e.message}));return;}
       room.previewOnly=room.map.theme==='dam'&&!globalThis.TANKRUSH_ATLAS;
+      if(m.smartDam===true&&room.previewOnly)room.enableDamBots();
+      if(!room.previewOnly)room.enableAtlasBots();
       const selected=room.opt.kinds.includes(m.kind)?m.kind:room.opt.kinds[0];
       this.player=room.add(m.name,selected,now,false,m);
       room.addBots(m.bots,now);

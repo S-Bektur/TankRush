@@ -149,6 +149,7 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
           do code=makeCode(); while(rooms.has(code));
           try{options(m);room=new Arena(code,m.map,m.private===true,{...m,catalog:c.catalog})}
           catch{return error('Проверьте размер комнаты и число ботов')}
+          if(c.catalog==='atlas')room.enableAtlasBots();
           room.opt.rewardFactor=admin.factor;
           room.password=m.password||'';
           rooms.set(code,room);

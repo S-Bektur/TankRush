@@ -8,9 +8,10 @@ const url=file=>'data:image/'+(file.endsWith('.svg')?'svg+xml':'webp')+';base64,
 const assets=s=>s.replace(/art\/(icon\.svg|logo\.svg|canyon\.webp|0\.webp)/g,link=>url(link));
 const inline=(s)=>'data:text/javascript;base64,'+Buffer.from(s,'utf8').toString('base64');
 const imports={};
-const dam=process.argv.includes('--dam');
+const smartDam=process.argv.includes('--smart-dam');
+const dam=smartDam||process.argv.includes('--dam');
 const atlasBuild=process.argv.includes('--atlas');
-for(const file of ['shared/atlas.mjs','shared/rules.mjs','shared/modes.mjs','server/match.mjs','client/match-ui.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
+for(const file of ['shared/atlas.mjs','shared/rules.mjs','shared/modes.mjs','server/match.mjs','server/dam-bots.mjs','server/atlas-bots.mjs','client/match-ui.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
     'client/career.mjs','client/tracks.mjs','client/replay.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
   let source=read(file);
   if(file==='shared/rules.mjs'){
@@ -31,7 +32,9 @@ for(const file of ['shared/atlas.mjs','shared/rules.mjs','shared/modes.mjs','ser
       .replace(/const invite=new URLSearchParams[\s\S]+$/,'')
       .replace('Комната \'+battle.info.code+\' · Бой','Тренировка · Бой');
     if(atlasBuild)source=source.replace("$('quick').hidden=true;","globalThis.TANKRUSH_ATLAS=true;$('quick').onclick=()=>openDialog('create','Создать комнату');$('createRoom').hidden=true;$('joinRoom').hidden=true;$('destructible').checked=true;");
-    if(dam)source=source.replace("$('quick').hidden=true;",
+    if(smartDam)source=source.replace("$('quick').hidden=true;",
+      "const launchDam=smartDam=>enter({type:'create',map:MAPS.findIndex(m=>m.theme==='dam'),mode:'flag',cap:6,bots:5,destructible:true,smartDam});$('quick').onclick=()=>launchDam(true);$('joinRoom').onclick=()=>launchDam(false);");
+    else if(dam)source=source.replace("$('quick').hidden=true;",
       "$('quick').onclick=()=>enter({type:'create',map:MAPS.findIndex(m=>m.theme==='dam'),mode:'flag',cap:6,bots:5,destructible:true});");
     if(source.includes('new WebSocket')||!source.includes('new Practice()'))throw Error('Practice entry point missing');
   }
@@ -54,7 +57,13 @@ if(atlasBuild){
     .replace('</style>','#createRoom,#joinRoom{display:none!important} .atlas-tip{color:#bce7de;font-size:.9rem}</style>')
     .replace('Выбрать арену</span></button>','Выбрать арену</span></button><p class="atlas-tip">22 арены · 11 режимов · игра с ботами</p>');
 }
-if(dam){
+if(smartDam){
+  html=html.replace('Tank Rush — Тренировка','Tank Rush — Тест ботов на Дамбе')
+    .replace(/(<button[^>]+id="quick"[^>]*>)[\s\S]*?<\/button>/,'$1<span data-icon="play"></span><span id="quickLabel">Новая тактика</span></button>')
+    .replace(/(<button[^>]+id="joinRoom"[^>]*>)[\s\S]*?<\/button>/,'$1<span data-icon="play"></span>Обычные боты</button>')
+    .replace('</style>','#createRoom{display:none!important}#menu .launch #joinRoom{grid-column:1/-1}.damNote{grid-column:1/-1;margin:.3rem 0;color:#cfe8e2;font:600 .82rem/1.3 system-ui}.damNote strong{color:#aef0cd}</style>')
+    .replace('Обычные боты</button>','Обычные боты</button><p class="damNote"><strong>Бирюзовая дамба · 3 на 3.</strong> Уведи флаг: новый бот должен прикрыть тебя. Если на переправе их подбивают, они могут сменить путь. Три попадания открывают центральные ворота.</p>');
+}else if(dam){
   html=html.replace('Tank Rush — Тренировка','Tank Rush — Бирюзовая дамба')
     .replace(/(<button[^>]+id="quick"[^>]*>)[\s\S]*?<\/button>/,'$1<span data-icon="play"></span>Испытать дамбу</button>')
     .replace(/<button id="(?:createRoom|joinRoom)".*?<\/button>/g,m=>m.replace('<button','<button hidden'))
