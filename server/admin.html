@@ -1,22 +1,120 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tank Rush · Управление</title>
+<link rel="icon" href="/art/icon.svg">
 <style>
-body{max-width:980px;margin:3vh auto;padding:16px;color:#e0ecfa;background:#0a182d;font:16px/1.5 system-ui}
-h1,b{color:#ffd053}section{padding:18px;margin:12px 0;background:#152d49;border-radius:14px}
-input,button,select,textarea{max-width:100%;box-sizing:border-box;color:white;font:inherit;background:#0b1c30;border:1px solid #456689;border-radius:7px;padding:8px;margin:4px}
-button{background:#215e87;cursor:pointer}button:hover{background:#157599}textarea{width:100%;height:42vh;font:14px monospace}
-output{position:sticky;top:0;display:block;background:#122237;color:#ffdb69;padding:8px}pre{white-space:pre-wrap}
+:root{color-scheme:dark;--ink:#eaf1fc;--muted:#9caec6;--bg:#0b1220;--surface:#121e31;--line:#2a3a51;--gold:#ffce54;--mint:#50d9b2;font:15px/1.45 system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at top left,#162943,transparent 55rem),var(--bg);min-height:100dvh;color:var(--ink)}
+main,.wrap{max-width:1150px;margin:auto;padding:0 20px}
+header{background:#0b1321dd;border-bottom:1px solid var(--line)}
+.row,.wrap,nav,.inline,.switch,.actions,.heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wrap,.heading,.row,.switch,.actions{justify-content:space-between}
+.wrap{min-height:70px;padding-block:12px}
+.brand{font-weight:950;letter-spacing:-.05em;font-size:22px;font-style:italic}
+.brand span{color:var(--gold)}
+.brand small{font:500 13px system-ui;letter-spacing:0;border-left:1px solid #53637b;margin-left:15px;padding-left:15px}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;letter-spacing:-.03em}h2{font-size:20px}h3{font-size:16px}
+p,small,summary,#online{color:var(--muted)}
+small{font-size:13px}
+button,input,select{font:inherit;color:inherit;background:#0d182a;border:1px solid #374960;padding:10px 13px;border-radius:9px;min-width:0;max-width:100%}
+button,summary,select,input[type=checkbox]{cursor:pointer}
+button{font-weight:600;background:#20324b;transition:.14s}
+button:hover:enabled{border-color:#84a6d0;background:#2a4160}
+button:disabled{opacity:.46;cursor:default}
+:focus-visible{outline:3px solid #69baff;outline-offset:2px}
+.primary{background:var(--gold);color:#201910;border-color:transparent;font-weight:750}
+.primary:hover:enabled{background:#ffdc85}
+#auth{width:min(420px,92vw);margin:12vh auto;padding:32px;display:grid;gap:18px;text-align:left;box-shadow:0 20px 55px #0004}
+#auth img{width:110px;justify-self:center}
+#auth input{display:block;width:100%;margin-top:8px}
+#auth small{color:#fca5a5}
+.card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px}
+nav{margin:22px 0;gap:6px;border-bottom:1px solid var(--line)}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:var(--muted);padding:13px 16px}
+nav button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#editor{padding-bottom:16px}
+.heading{margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px}
+.stack{display:grid;gap:16px}
+.switch,.number,.mode{padding:14px;background:#0d1829;border:1px solid var(--line);border-radius:12px}
+.switch{font-weight:600;cursor:pointer;flex-wrap:nowrap}
+input[type=checkbox]{appearance:none;width:42px;height:24px;border:0;border-radius:99px;background:#43526a;padding:3px;margin:0;flex:none}
+input[type=checkbox]:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;transition:transform .15s}
+input:checked{background:var(--mint)}
+input:checked:before{transform:translateX(18px);background:#102035}
+.number{display:grid;gap:8px;align-content:start;font-size:14px}
+.number input,.number select{width:100%;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;background:#17263c}
+.number input:invalid{border-color:#ff8989}
+.changed{border-color:#be9442}
+.split{display:grid;grid-template-columns:245px minmax(0,1fr);gap:18px;align-items:start}
+aside{position:sticky;top:12px}
+#list{display:grid;gap:4px;max-height:55vh;overflow:auto;scrollbar-width:thin}
+#list button{display:flex;gap:8px;align-items:center;background:transparent;border-color:transparent;text-align:left;padding:6px}
+#list img{width:40px;height:36px;object-fit:contain}
+#list button[aria-pressed=true],.chip[aria-pressed=true]{border-color:#4ea78f;color:#8deed6;background:#143b3a}
+#list small{margin-left:auto}
+#list .off{opacity:.65}
+#search,#filter{width:100%}
+#details .grid{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+.hero{width:76px;height:68px;object-fit:contain}
+.mode .switch{border:0;padding:0;background:none;margin-bottom:14px}
+.chip{font-size:13px;padding:7px 9px}
+.mode .inline{gap:5px}
+.actions{position:sticky;bottom:0;z-index:2;background:#101c2ff7;border:1px solid #39516f;padding:15px;border-radius:14px 14px 0 0;box-shadow:0 -10px 26px #070e1a55}
+.actions>div:first-child{flex:1 1 270px}
+#status{color:var(--mint);display:block;overflow-wrap:anywhere}
+#status.error{color:#ff9a90}
+#diff{max-height:22vh;overflow:auto;margin:10px 0;overflow-wrap:anywhere}
+#diff p{padding:6px;border-bottom:1px solid var(--line)}
+#diff b{color:var(--gold)}
+#files{margin-bottom:16px}
+#files .inline{margin-top:10px}
+#msg{flex:1 1 230px}
+#rooms p,#blocks button{margin-top:10px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.danger{color:#ffb2ab}
+@media(max-width:720px){
+ main,.wrap{padding-inline:12px}.split{grid-template-columns:1fr}aside{position:static}
+ #list{display:flex;overflow:auto}#list button{flex:none}#list img{width:34px}
+ .card{padding:13px}.stack{gap:12px}nav{gap:0;margin:12px 0}nav button{padding:9px;font-size:14px}
+ .actions{padding:10px;gap:6px}.actions .inline{width:100%}.actions button{flex:1}
+ .brand small{display:none}.number input{font-size:16px}
+ #details .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.number{padding:9px;font-size:13px}
+}
 </style>
-<h1>Tank Rush · Управление</h1>
-<form><input type="password" autocomplete="off" placeholder="Ключ доступа" required><button>Подключиться</button></form>
-<output></output>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">TANK <span>RUSH</span><small>Управление игрой</small></div>
+<div id="account" class="inline" hidden><span id="online"></span><button id="sync">Обновить</button><button id="logout">Выйти</button></div></div></header>
+<form id="auth" class="card">
+<img src="/art/0.webp" alt="">
+<h1>Панель управления</h1>
+<label>Ключ администратора<input id="token" type="password" required autocomplete="off" placeholder="Введите ключ доступа"></label>
+<button class="primary">Подключиться</button>
+<small role="alert" id="loginError" hidden></small>
+</form>
 <main hidden>
-<section><button id="sync">Обновить сводку</button><strong></strong><div id="rooms"></div><div id="blocks"></div></section>
-<section><h2>Объявление</h2><input id="msg" maxlength="180" placeholder="Текст для всех игроков"><button id="publish">Отправить всем</button>
-<h2>Событие</h2><p id="active"></p><input id="title" placeholder="Название"><select id="factor"><option value="2">Монеты ×2</option><option value="3">Монеты ×3</option></select>
-<select id="minutes"><option value="15">15 минут</option><option value="60">1 час</option><option value="1440">Сутки</option><option value="0">Завершить</option></select><button id="event">Применить</button></section>
-<section><h2>Баланс, карты и режимы</h2><p>Применение доступно без открытых комнат. Настройки, события и блокировки действуют до перезапуска сервера. Скачайте JSON для постоянного обновления shared/settings.json.</p>
-<div id="switches"></div><textarea spellcheck="false"></textarea>
-<button id="save">Проверить и применить</button><button id="export">Скачать JSON</button></section>
-<section><h2>Ошибки приложения</h2><pre></pre></section></main>
-<script src="/admin.js"></script></html>
+<nav aria-label="Разделы"></nav>
+<div id="editor"></div>
+<div id="service" class="stack" hidden>
+<section class="card"><h2>Комнаты и игроки</h2><div id="rooms"></div><div id="blocks"></div></section>
+<section class="card stack"><h2>Объявление</h2><div class="inline"><input id="msg" maxlength="180" aria-label="Объявление" placeholder="Текст для всех игроков"><button id="publish">Отправить всем</button></div></section>
+<section class="card stack"><h2>Событие</h2><p id="active"></p><div class="inline"><input id="title" maxlength="50" aria-label="Название события" placeholder="Название"><select aria-label="Множитель" id="factor"><option value="2">Монеты ×2</option><option value="3">Монеты ×3</option></select>
+<select aria-label="Длительность" id="minutes"><option value="15">15 минут</option><option value="60">1 час</option><option value="1440">Сутки</option><option value="0">Завершить</option></select><button id="event">Применить событие</button></div></section>
+<section class="card"><h2>Журнал ошибок</h2><pre></pre></section>
+</div>
+<section class="card" id="files"><details><summary>Импорт и экспорт настроек</summary>
+<div class="inline"><button id="import">Загрузить JSON</button><input id="file" type="file" accept=".json,application/json" hidden><button id="export">Скачать JSON</button></div>
+<p>Сервер хранит изменения до перезапуска. Для постоянного сохранения замените shared/settings.json в репозитории скачанным файлом.</p></details></section>
+<footer class="actions">
+<div><output id="status" aria-live="polite"></output><details id="changes"><summary></summary><div id="diff"></div></details></div>
+<div class="inline"><button id="reset">Отменить правки</button><button id="save" class="primary">Применить</button></div>
+</footer>
+</main>
+<script src="/admin.js"></script></body></html>

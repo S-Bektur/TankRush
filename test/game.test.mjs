@@ -676,7 +676,7 @@ test('Survival upgrades, wave bosses and final victory',()=>{
 });
 test('Chaos doubles fire rate and accelerates energy gain',()=>{
   const {r,a}=match('chaos');
-  const e=a.energy;r.tick(100,.02);near(a.energy-e,.05);
+  const e=a.energy;r.tick(100,.02);near(a.energy-e,.05*ULTS[a.kind].charge);
   r.fire(a,101);near(a.reload-101,TANKS[a.kind].reload/2);
   assert.equal(r.select(a,7,105),false);
 });
