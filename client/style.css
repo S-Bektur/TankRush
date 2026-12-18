@@ -474,3 +474,120 @@ p,#error{font:normal 1.01rem/1.47 var(--text);color:#c8dcf8;margin:1rem 0 0}
 #hq progress{accent-color:#45db9b;width:100%}
 #hq i{width:2.5rem;height:1.5rem;border-radius:.4rem}
 @media(min-width:901px) and (min-aspect-ratio: 6/5){#panel{max-height:40rem;overflow:auto;scrollbar-width:thin}}
+
+/* Garage */
+#menu{display:block;overflow:auto;background:#112440 url(art/canyon.webp) center bottom/cover no-repeat}
+#menu .garage{width:min(100%,86rem);height:100%;min-height:46rem;display:grid;margin:auto;padding:1rem 2rem;gap:.75rem 2rem;grid-template:4rem 1fr auto / minmax(0,1fr) 30rem;align-items:center}
+#menu .tools,#menu .exhibit,#menu #panel,#menu h1,#menu #tanksClasses{position:relative;inset:auto;margin:0;width:100%}
+#menu .tools{grid-column:1/-1;gap:.6rem;justify-content:end}
+#menu h1{width:16rem;transform:rotate(-3deg);margin-right:auto}
+#menu .field{width:14rem;height:3rem;background:#10233fea;border:2px solid #102340}
+#menu #nick{font-size:1rem}
+#career,.launch button:not(.action),.step,.pages button{display:flex;align-items:center;justify-content:center;gap:.45rem;background:linear-gradient(#315682,#1b365b);border:2px solid #0a1931;box-shadow:inset 0 2px #ffffff30,0 2px #09182d;border-radius:.8rem}
+#career{color:#ffda59;height:2.9rem;padding:0 1.05rem;white-space:nowrap}
+#menu #connection{margin:0 .45rem}
+#menu .exhibit{height:100%;display:flex;align-items:center;justify-content:space-between}
+#menu .model{width:80%;height:92%;bottom:4%}
+#menu #platform{width:90%;left:5%;bottom:-3%;height:16%}
+.step{width:3.15rem;height:3.9rem;background:#0b213dcc;font-size:1.45rem;border-color:#ffffff52;box-shadow:0 3px 0 #081a33aa}
+#previousTank svg,#backPage svg{transform:rotate(180deg)}
+#menu #panel,.dock{background:linear-gradient(135deg,#213f65fa,#102544fc 60%,#0d1d35fc);border:2px solid #07162d;border-radius:1.35rem;box-shadow:inset 0 2px #ffffff30,0 .28rem #06152a,0 .65rem 1.5rem #20152940}
+#menu #panel{padding:1.15rem 1.35rem;max-height:none;display:block;overflow:visible}
+#menu .heading{border-bottom:1px solid #ffffff26;padding-bottom:.55rem}
+#menu .heading h2{font-size:2.24rem}
+#menu #stats{display:grid;grid-template-columns:1fr;gap:.34rem;margin:.72rem 0}
+#menu .stat{grid-template-columns:1.45rem 6rem 1fr 3.2rem;grid-column:auto}
+#menu #mobility{margin:.5rem 0;padding:.4rem 0}
+#menu #skillInfo{min-height:3.15em;margin:.65rem 0;font-size:.91rem;line-height:1.24}
+#specs{display:none}
+#menu .launch{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:0}
+#menu .launch button{margin:0;min-height:2.85rem;color:white;font-size:.99rem;padding:.42rem .15rem}
+#menu #quick,#menu #quick[hidden]~#joinRoom{grid-column:1/-1;grid-row:1;min-height:3.85rem;font:italic 1000 1.55rem var(--display);font-weight:1000;text-transform:uppercase;color:#291d14;border:2px solid #181928;border-radius:.9rem;background:linear-gradient(#ffeb68,#ffac11);box-shadow:inset 0 3px #fff6a0,inset 0 -5px #dc6905,0 3px #081632;padding-bottom:.65rem;display:flex;justify-content:center;align-items:center;gap:.6rem}
+#menu #quick[hidden]+#createRoom{grid-column:1/-1}
+.dock{grid-column:1/-1;min-width:0;padding:.65rem 1.18rem .3rem}
+.dockTop,.pages{display:flex;gap:.5rem;align-items:center}
+.dockTop strong{font:italic 1000 1.35rem var(--display);text-transform:uppercase;margin-right:1rem}
+#menu #tanksClasses{justify-content:flex-start;gap:.55rem}
+#tanksClasses button{font-size:.95rem;padding:.42rem .95rem;border-radius:.65rem}
+.pages button{width:2.6rem;height:2.2rem}
+#menu #tanks{display:flex;flex-flow:row nowrap;justify-content:flex-start;gap:.65rem;min-height:0;overflow-x:auto;scrollbar-width:none;padding:.75rem .3rem .55rem;scroll-snap-type:x mandatory;scroll-padding:.3rem}
+#tanks::-webkit-scrollbar{display:none}
+#menu #tanks .choice{flex:0 0 calc((100% - 5.85rem)/10);height:6.1rem;border:2px solid #07152c;border-radius:.87rem;scroll-snap-align:start;background:#233f62}
+#menu #tanks .choice img{height:73%;top:2%;width:93%}
+#menu #tanks .choice b{font-size:.79rem;bottom:.32rem}
+#menu #tanks .burst{inset:0 0 1.45rem;opacity:.73}
+#menu #tanks .choice[aria-pressed=true]{background:#ffc631;border-color:#ffdc54;box-shadow:0 0 .75rem #ffba3066,0 3px #b85e0d}
+#menu #tanks .tick{right:-.3rem;top:-.48rem}
+@media(min-aspect-ratio:6/5) and (max-height:580px){
+ #menu .garage{min-height:100%;padding:.55rem 2rem;grid-template-rows:4.2rem 1fr auto;grid-template-columns:1fr 32rem}
+ #menu #mobility,#menu #stats .stat:nth-child(n+4){display:none}
+ #menu #panel.expanded #mobility,#menu #panel.expanded #stats .stat{display:grid}
+ #menu #specs{display:block;position:absolute;top:1rem;right:1rem;font-size:1.23rem;color:#9ce4ff;height:2.7rem}
+ #specs:after{content:" ＋"}
+ #specs[aria-expanded=true]:after{content:" −"}
+ #menu .role{margin-right:auto;margin-left:1rem}
+ #menu .garage{width:100%;grid-template-columns:1fr min(41vw,39rem)}
+ #menu #tanks .choice{height:6.5rem}
+ #menu #stats .stat{grid-template-columns:1.6rem 7.5rem 1fr 4rem}
+ #menu .stat .number{font-size:1.15rem}
+ #menu .tools .square,.pages button{width:3.9rem;height:3.6rem;font-size:1.6rem}
+ #menu .step{width:4.4rem;height:5.2rem}
+ #menu #connection{font-size:1.2rem}
+ #menu .launch button,#menu #skillInfo,#tanksClasses button,#menu #nick,#career,#menu .stat>span{font-size:1.22rem}
+ #menu .launch button,.tools .square,#menu .field,#career{min-height:3.5rem}
+ #menu #tanks .choice b{font-size:1rem}
+ #menu #tanks .choice{flex-basis:calc((100% - 4.55rem)/8)}
+}
+@media(max-aspect-ratio:6/5), (max-width:620px) and (min-height:480px){
+ #menu{background-position:center top;background-size:auto 65dvh;background-color:#0c1d36}
+ #menu .garage{width:min(100%,620px);height:auto;min-height:100%;grid-template:auto minmax(170px,1fr) auto auto / 100%;gap:10px;padding:10px 12px 16px}
+ #menu .tools{display:grid;grid-template-columns:1fr repeat(4,auto);gap:7px 5px}
+ #menu .tools h1{width:min(90%,170px)}
+ #menu .tools .field{grid-column:1/2}
+ #menu #career{grid-column:2/4}
+ #menu #connection{grid-column:4/6;justify-content:center;font-size:10px;padding:0 4px}
+ #menu h1{width:34%}
+ #menu .tools .square{width:clamp(32px,9vw,42px);height:clamp(33px,9vw,42px);font-size:15px}
+ #menu .field,#career,#menu #connection{order:2;height:37px;font-size:13px}
+ #menu .field{flex:1;min-width:0;padding:0 8px;gap:4px}
+ #menu #nick{font-size:16px}
+ #menu #connection{margin:0;padding:0 8px;height:29px;font-size:11px}
+ #career{padding:0 8px}
+ #menu .model{height:min(96%,68vw,410px);top:50%;bottom:auto;transform:translate(-50%,-50%);width:76%}
+ #menu #platform{height:13%;bottom:-2%}
+ #menu .tools .field{gap:2px;padding:0 6px}
+ #menu #shuffle{margin:0;width:26px}
+ #menu .field .symbol{display:none}
+ .step{width:39px;height:48px}
+ #menu #panel{padding:11px 13px}
+ #menu .heading{padding:0 0 7px}
+ #menu .heading h2{font-size:25px}
+ #menu .role{margin-right:auto;margin-left:8px;font-size:10px}
+ #menu #panel{position:relative}
+ #specs{display:block;color:#a6deff;font-size:13px;min-height:32px;width:100%}
+ #specs:after{content:" ＋"}
+ #specs[aria-expanded=true]:after{content:" −"}
+ #menu #panel:not(.expanded) :is(#stats,#skillInfo,#mobility){display:none}
+ #menu .launch button{min-height:40px;font-size:clamp(11px,3.2vw,15px)}
+ #menu #quick,#menu #quick[hidden]~#joinRoom{min-height:51px;font-size:21px}
+ .dock{padding:8px 7px 1px}
+ .dockTop strong{display:none}
+ #menu #tanksClasses{gap:3px;justify-content:space-between}
+ #tanksClasses button{padding:0 4px;height:34px;font-size:clamp(10px,2.75vw,14px);flex:auto}
+ .pages{gap:3px}
+ .pages button{width:31px;height:34px;font-size:12px}
+ #menu #tanks .choice{flex-basis:clamp(77px,21vw,110px);height:80px}
+ #menu #tanks .choice b{font-size:10px}
+ #menu #tanks .burst{bottom:19px}
+ #menu #tanks{scroll-snap-type:x proximity}
+}
+@media(max-width:370px) and (orientation:portrait){
+ .dockTop .pages{display:none}
+ #menu .tools{grid-template-columns:minmax(0,1fr) repeat(4,auto)}
+ #menu #connection{font-size:9px}
+ #menu #career{font-size:11px}
+ #menu .garage{gap:6px;padding:6px 8px 10px;grid-template-rows:auto minmax(124px,1fr) auto auto}
+ #menu #panel{padding:6px 10px}
+ #menu #tanks .choice{height:67px;flex-basis:69px}
+ #menu #tanks .choice b{font-size:9px}
+}

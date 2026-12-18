@@ -15,6 +15,13 @@
   <main id="menu">
     <div class="garage">
       <header class="tools">
+        <h1><img src="art/logo.svg" alt="Tank Rush"></h1>
+        <div class="field">
+          <span class="symbol" data-icon="user"></span>
+          <input id="nick" type="text" maxlength="16" placeholder="Ваш ник" aria-label="Ваш ник" spellcheck="false" autocomplete="nickname">
+          <button id="shuffle" aria-label="Случайный ник" title="Случайный ник" data-icon="dice"></button>
+        </div>
+        <button id="career" title="Штаб и уровень игрока">★ Штаб</button>
         <span id="connection" title="Соединение с игровым сервером"><i></i><span>Подключение</span></span>
         <button id="preferences" class="square" title="Настройки" aria-label="Настройки">⚙</button>
         <button id="sound" class="square" aria-label="Звук" title="Звук" data-icon="volume"></button>
@@ -22,18 +29,19 @@
         <button id="full" class="square" aria-label="На весь экран" title="На весь экран" data-icon="expand"></button>
       </header>
       <section class="exhibit" aria-label="Гараж">
-        <h1><img src="art/logo.svg" alt="Tank Rush"></h1>
+        
+        <button id="previousTank" class="step" aria-label="Предыдущий танк" data-icon="chevron"></button>
         <div class="model">
           <div id="platform"></div>
           <img id="hero" src="art/0.webp" alt="Шторм" draggable="false">
         </div>
-        <div id="tanksClasses" class="classes" role="group" aria-label="Класс танка"></div>
-        <div class="choices" id="tanks" role="group" aria-label="Выберите танк"></div>
+        <button id="nextTank" class="step" aria-label="Следующий танк" data-icon="chevron"></button>
       </section>
       <section id="panel" class="panel" aria-label="Выбор танка и комнаты">
         <div class="heading">
           <h2 id="tankName" aria-live="polite">Шторм</h2><span class="role" id="role">Средний</span>
         </div>
+        <button id="specs" aria-expanded="false" aria-controls="stats mobility skillInfo">Характеристики</button>
         <div id="stats"></div>
         <div id="mobility">
           <span>Поворот корпуса<b id="hullRate"></b></span>
@@ -41,14 +49,16 @@
           <span>Торможение<b id="brakeTime"></b></span>
         </div>
         <div id="skillInfo"><b></b> <span></span></div>
-        <div class="field">
-          <span class="symbol" data-icon="user"></span>
-          <input id="nick" type="text" maxlength="16" placeholder="Ваш ник" aria-label="Ваш ник" spellcheck="false" autocomplete="nickname">
-          <button id="shuffle" aria-label="Случайный ник" title="Случайный ник" data-icon="dice"></button>
+        <div class="launch">
+          <button class="action primary" id="quick"><span data-icon="play"></span>Быстрый бой</button>
+          <button id="createRoom"><span data-icon="plus"></span>Создать комнату</button>
+          <button id="joinRoom"><span data-icon="login"></span>Войти в комнату</button>
         </div>
-        <div class="launch"><button id="quick">▶ Быстрый бой</button><button id="career">★ Штаб</button></div>
-        <button class="action primary" id="createRoom" ><span data-icon="plus"></span>Создать комнату</button>
-        <button class="action secondary" id="joinRoom"><span data-icon="login"></span>Войти в комнату</button>
+      </section>
+      <section class="dock" aria-label="Выбор танка">
+        <div class="dockTop"><strong>Гараж</strong><div id="tanksClasses" class="classes" role="group" aria-label="Класс танка"></div>
+        <div class="pages"><button id="backPage" aria-label="Предыдущие танки" data-icon="chevron"></button><button id="nextPage" aria-label="Следующие танки" data-icon="chevron"></button></div></div>
+        <div class="choices" id="tanks" role="group" aria-label="Выберите танк"></div>
       </section>
     </div>
   </main>

@@ -2,6 +2,7 @@ import { CLASSES, roster, settings, ULTS, TANKS } from '../shared/rules.mjs';
 
 export const $=id=>document.getElementById(id);
 const paths={
+  chevron:'<path d="m9 5 7 7-7 7" stroke-width="3.2"/>',
   volume:'<path fill="currentColor" stroke="none" d="M2 8h4l6-5v18l-6-5H2Z"/><path d="M16 8q4 4 0 8M19 4q7 8 0 16"/>',
   mute:'<path fill="currentColor" stroke="none" d="M2 8h4l6-5v18l-6-5H2Z"/><path d="m16 9 6 6m0-6-6 6"/>',
   expand:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
@@ -51,6 +52,7 @@ export function tankButtons(root,onPick,available=roster){
     b.textContent=({'':'Все','Лёгкий':'Лёгкие','Средний':'Средние','Тяжёлый':'Тяжёлые'})[group]+' '+ids.length;
     b.onclick=()=>{
       filter(group);
+      root.scrollLeft=0;
       if(root.id==='tanks'&&!buttons.some(btn=>!btn.hidden&&btn.getAttribute('aria-pressed')==='true'))onPick(ids[0]);
     };
     filters.append(b);
@@ -65,6 +67,8 @@ export function mark(root,chosen){
 export function showTank(i){
   const t=TANKS[i];
   mark($('tanks'),i);
+  const current=$('tanks').querySelector('[aria-pressed=true]');
+  $('tanks').reveal?.(current);
   const u=ULTS[i],hint=$('skillInfo');
   hint.firstElementChild.style.color=t.color;
   hint.lastElementChild.textContent=u.info;

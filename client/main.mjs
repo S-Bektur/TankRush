@@ -24,6 +24,33 @@ function chooseTank(i){
   showTank(kind);
   sound('pick');
 }
+function stepTank(step){
+  const list=[...$('tanks').children].filter(btn=>!btn.hidden).map(btn=>Number(btn.dataset.kind));
+  chooseTank(list[(list.indexOf(kind)+step+list.length)%list.length]);
+}
+$('previousTank').onclick=()=>stepTank(-1);
+$('nextTank').onclick=()=>stepTank(1);
+const strip=$('tanks');
+function updatePages(){
+  $('backPage').disabled=strip.scrollLeft<1;
+  $('nextPage').disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1;
+}
+for(const [id,dir] of [['backPage',-1],['nextPage',1]]){
+  $(id).onclick=()=>strip.scrollBy({left:dir*strip.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+}
+strip.addEventListener('scroll',updatePages);
+$('tanksClasses').addEventListener('click',updatePages);
+strip.reveal=button=>{
+  if(!button)return;
+  const card=button.getBoundingClientRect(),view=strip.getBoundingClientRect();
+  if(card.left<view.left||card.right>view.right)strip.scrollLeft+=card.left-view.left-(view.width-card.width)/2;
+  updatePages();
+};
+new ResizeObserver(()=>strip.reveal(strip.querySelector('[aria-pressed=true]'))).observe(strip);
+$('specs').onclick=()=>{
+  const open=$('panel').classList.toggle('expanded');
+  $('specs').setAttribute('aria-expanded',String(open));
+};
 tankButtons($('tanks'),chooseTank);
 showTank(kind);
 function chooseMap(i){
@@ -357,8 +384,7 @@ window.addEventListener('keydown',e=>{
   }else if(!battle){
     if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
       const step=e.code==='ArrowRight'?1:-1;
-      const list=[...$('tanks').children].filter(btn=>!btn.hidden).map(btn=>Number(btn.dataset.kind));
-      chooseTank(list[(list.indexOf(kind)+step+list.length)%list.length]);
+      e.preventDefault();stepTank(step);
     }
     const index=tankShortcut(e.code);
     if(validTank(index))chooseTank(index);
