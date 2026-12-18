@@ -114,27 +114,60 @@
   </section>
   <dialog id="modal" class="panel">
     <div class="dialogTop"><h2 id="dialogTitle"></h2><button class="square close" id="close" data-icon="close" title="Закрыть" aria-label="Закрыть"></button></div>
-    <form id="create" hidden>
-      <div class="modeRow"><select id="mode" aria-label="Режим игры"></select><span id="goal"></span></div>
-      <div class="classSetup"><b>Классы</b><div id="allowed"></div><select id="firstTank" aria-label="Стартовый танк"></select></div>
-      <div class="mapRow"><b id="feature"></b><button type="button" id="randomMap">⚄ Случайная карта</button></div>
-      <div class="maps" id="maps" role="group" aria-label="Выберите карту"></div>
-      <div id="settings">
-      <label>Игроки<select id="cap"></select></label>
-      <label>Сложность<select id="level"><option value="0">Лёгкая</option><option value="1" selected>Средняя</option><option value="2">Сложная</option></select></label>
-      <label>Время<select id="minutes"><option value="0">Без лимита</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="15">15 минут</option></select></label>
-      <label>Возрождение<select id="respawn"><option value="3">3 сек.</option><option value="5" selected>5 сек.</option><option value="10">10 сек.</option></select></label>
+    <form id="create" class="roomSetup" hidden>
+      <div class="roomPrimary">
+        <div class="roomMode">
+          <label class="roomLabel" for="mode">Режим</label>
+          <div class="roomModeCard">
+            <span class="roomModeIcon" aria-hidden="true">⚑</span>
+            <div><select id="mode" aria-describedby="goal"></select><small id="goal"></small></div>
+          </div>
+        </div>
+        <section class="roomMap" aria-label="Карта">
+          <div class="roomMapTop"><span class="roomLabel">Карта</span><button type="button" id="randomMap" aria-pressed="false">Случайно</button></div>
+          <div class="roomMapCard">
+            <div class="roomMapArt" id="roomMapArt"><canvas id="roomMapCanvas" width="760" height="360" aria-hidden="true"></canvas>
+              <span id="roomMapSize"></span>
+              <button type="button" id="mapPrev" aria-label="Предыдущая карта">‹</button>
+              <button type="button" id="mapNext" aria-label="Следующая карта">›</button>
+            </div>
+            <div class="roomMapInfo"><div aria-live="polite"><strong id="roomMapName"></strong><small id="feature"></small></div><div id="maps" role="group" aria-label="Карты этого режима"></div></div>
+          </div>
+        </section>
       </div>
-      <div class="rulesRow">
-        <label>Условия <select id="modifier"><option value="normal">Обычные</option><option value="fog">Туман</option><option value="meteor">Метеориты</option><option value="moon">Низкая гравитация</option></select></label>
-        <label><input type="checkbox" id="destructible" checked> Разрушаемые укрытия</label>
-        <label id="huntLabel" hidden><input type="checkbox" id="hunt"> Охота на босса</label>
+      <div class="roomSide">
+        <div class="roomBasics">
+          <label class="roomControl"><span id="roomCapLabel">Игроки</span><select id="cap"></select></label>
+          <div class="roomControl botRow"><span id="roomBotsLabel">Боты</span><div class="stepper" role="group" aria-labelledby="roomBotsLabel"><button type="button" id="minus" aria-label="Убрать бота" data-icon="minus"></button><output id="bots" aria-live="polite">3</output><button type="button" id="plus" aria-label="Добавить бота" data-icon="plus"></button></div></div>
+        </div>
+        <fieldset class="roomAccess">
+          <legend class="visuallyHidden">Доступ в комнату</legend><span>Доступ</span>
+          <div class="roomSegments">
+            <label><input type="radio" name="roomAccess" value="open" checked><span>Открытая</span></label>
+            <label><input type="radio" name="roomAccess" value="code" id="private"><span>По коду</span></label>
+          </div>
+        </fieldset>
+        <div class="roomPracticeNote" hidden><strong>Тренировка</strong><span>С ботами, без сети</span></div>
+        <details id="roomAdvanced">
+          <summary><span class="roomTune" aria-hidden="true">☷</span><span><strong>Дополнительно</strong><small>Таймер, классы танков, усиления</small></span><span class="roomFold" aria-hidden="true">⌄</span></summary>
+          <div class="roomAdvancedBody">
+            <div class="classSetup"><b>Классы</b><div id="allowed"></div><select id="firstTank" aria-label="Стартовый танк"></select></div>
+            <div id="settings">
+              <label>Сложность<select id="level"><option value="0">Лёгкая</option><option value="1" selected>Средняя</option><option value="2">Сложная</option></select></label>
+              <label>Время<select id="minutes"><option value="0">Без лимита</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="15">15 минут</option></select></label>
+              <label>Возрождение<select id="respawn"><option value="3">3 сек.</option><option value="5" selected>5 сек.</option><option value="10">10 сек.</option></select></label>
+              <label>Условия<select id="modifier"><option value="normal">Обычные</option><option value="fog">Туман</option><option value="meteor">Метеориты</option><option value="moon">Низкая гравитация</option></select></label>
+            </div>
+            <div class="rulesRow">
+              <label><input type="checkbox" id="destructible" checked> Разрушаемые укрытия</label>
+              <label id="huntLabel" hidden><input type="checkbox" id="hunt"> Охота на босса</label>
+              <label><input type="checkbox" id="ults" checked> Ульты</label><label><input type="checkbox" id="heals" checked> Аптечки</label>
+            </div>
+            <input type="password" id="password" maxlength="32" aria-label="Пароль новой комнаты" placeholder="Пароль по желанию" autocomplete="new-password">
+          </div>
+        </details>
       </div>
-      <div class="row botRow"><label for="bots">Боты</label><div class="stepper"><button type="button" id="minus" aria-label="Убрать бота" data-icon="minus"></button><output id="bots">3</output><button type="button" id="plus" aria-label="Добавить бота" data-icon="plus"></button></div></div>
-      <div class="extras"><label><input type="checkbox" id="ults" checked> Ульты</label><label><input type="checkbox" id="heals" checked> Аптечки</label>
-      <input type="password" id="password" maxlength="32" aria-label="Пароль новой комнаты" placeholder="Пароль по желанию" autocomplete="new-password"></div>
-      <label class="row private">Вход только по коду<input type="checkbox" id="private"><span class="toggle"></span></label>
-      <button type="submit" class="action primary"><span data-icon="play"></span>Начать бой</button>
+      <div class="roomFooter"><output id="roomSummary"></output><button type="submit" class="action primary" id="roomSubmit">Создать комнату</button></div>
     </form>
     <form id="join" hidden>
       <div class="codeRow">

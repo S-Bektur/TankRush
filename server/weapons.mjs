@@ -24,7 +24,7 @@ export function mortar(room,p,now,ult){
   for(let i=0;i<count;i++){
     const point=polar(target,i*2.4,u.spacing*Math.sqrt(i));
     const at=now+(ult?u.delay+i*u.interval:800);
-    room.fields.push({type:'shell',owner:p,x:clamp(point.x,10,W-10),y:clamp(point.y,10,H-10),
+    room.fields.push({type:'shell',owner:p,x:clamp(point.x,10,room.map.w-10),y:clamp(point.y,10,room.map.h-10),
       radius:ult?u.radius:83,damage:ult?u.damage:TANKS[12].damage,at,until:at});
   }
 }

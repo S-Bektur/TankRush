@@ -5,9 +5,10 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WS from './vendor/node_modules/faye-websocket/lib/faye/websocket.js';
 import {controlRoom} from './admin.mjs';
-import { mapIds, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
-import { options,MODES } from '../shared/modes.mjs';
+import { MAPS,initialSettings,validTank,MAX_PLAYERS } from '../shared/rules.mjs';
+import { options,MODES,applySettings,mapsForMode } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
+import atlasConfig from '../shared/settings-atlas.json' with {type:'json'};
 
 
 const mime={'.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
@@ -28,9 +29,18 @@ function originAllowed(req) {
   } catch{return false}
 }
 
-export function createGameServer() {
+export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
   const rooms=new Map(), peers=new Set();
-  const admin=controlRoom(rooms,peers,send);
+  // Old cached clients and released store builds use /ws; they cannot decode
+  // any of the new map names or dimensions. Keep the two catalogs isolated.
+  const config=dual?{...initialSettings,Карты:Object.fromEntries(MAPS.map(m=>[m.name,m.atlasMode?atlasConfig.Карты[m.name]:initialSettings.Карты[m.name]]))}:initialSettings;
+  if(dual)applySettings(config);
+  function clientConfig(active,c){
+    if(!dual||!c)return active;
+    const maps=c.catalog==='atlas'?MAPS:MAPS.filter(m=>!m.atlasMode);
+    return {...active,Карты:Object.fromEntries(maps.map(m=>[m.name,c.catalog==='atlas'&&!m.atlasMode?false:!!active.Карты[m.name]]))};
+  }
+  const admin=controlRoom(rooms,peers,send,config,clientConfig);
   const paths=new Map();
   function publish(dir,root){
     for(const item of readdirSync(dir,{withFileTypes:true})){
@@ -93,19 +103,19 @@ export function createGameServer() {
         if(c.room)c.room.select(c.player,m.kind,now);
         break;
       case 'settings':
-        if(!c.sentSettings){c.sentSettings=true;send(c,admin.snapshot())}
+        if(!c.sentSettings){c.sentSettings=true;send(c,admin.snapshot(c))}
         break;
       case 'ping':send(c,{type:'pong'});break;
       case 'list':
         if(now-c.lastList<250)return;
         c.lastList=now;
-        send(c,{type:'list',rooms:[...rooms.values()].filter(r=>!r.private).slice(-80).reverse().map(r=>({
+        send(c,{type:'list',rooms:[...rooms.values()].filter(r=>!r.private&&r.catalog===c.catalog).slice(-80).reverse().map(r=>({
           code:r.code,classes:r.opt.classes,map:r.mapId,mode:r.opt.mode,cap:r.opt.cap,locked:!!r.password,count:r.humans,host:r.players.find(p=>!p.bot).name
         }))});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
       case 'quick':{
-        const found=[...rooms.values()].filter(r=>!r.private&&!r.password&&!r.match.result&&r.humans<r.opt.cap&&
+        const found=[...rooms.values()].filter(r=>r.catalog===c.catalog&&!r.private&&!r.password&&!r.match.result&&r.humans<r.opt.cap&&
           r.opt.kinds.includes(m.kind)&&!['royale','elimination','survival'].includes(r.opt.mode)).sort((a,b)=>b.humans-a.humans)[0];
         if(found)return handle(c,{...m,type:'join',code:found.code},now);
         if(!MODES.solo)return error('Быстрый бой временно отключён');
@@ -119,13 +129,15 @@ export function createGameServer() {
         let room;
         if(m.type==='create'){
           if(rooms.size>=100)return error('Все комнаты заняты');
-          if(m.map===-1)m.map=mapIds[randomInt(mapIds.length)];
-          if(!Number.isInteger(m.map)||!mapIds.includes(m.map)||!Number.isInteger(m.bots)||
+          const choices=mapsForMode(m.mode??Object.keys(MODES)[0],c.catalog);
+          if(!choices.length)return error('Нет доступных карт для этого режима');
+          if(m.map===-1)m.map=choices[randomInt(choices.length)];
+          if(!Number.isInteger(m.map)||!choices.includes(m.map)||!Number.isInteger(m.bots)||
             m.mode!==undefined&&(typeof m.mode!=='string'||!Object.hasOwn(MODES,m.mode))||
             m.password!==undefined&&(typeof m.password!=='string'||m.password.length>32))return error('Проверьте параметры боя');
           let code;
           do code=makeCode(); while(rooms.has(code));
-          try{options(m);room=new Arena(code,m.map,m.private===true,m)}
+          try{options(m);room=new Arena(code,m.map,m.private===true,{...m,catalog:c.catalog})}
           catch{return error('Проверьте размер комнаты и число ботов')}
           room.opt.rewardFactor=admin.factor;
           room.password=m.password||'';
@@ -133,7 +145,7 @@ export function createGameServer() {
         }else{
           if(typeof m.code!=='string')return error('Введите код комнаты');
           room=rooms.get(m.code.trim().toUpperCase());
-          if(!room)return error('Комната не найдена. Проверьте код.');
+          if(!room||room.catalog!==c.catalog)return error('Комната не найдена в этой версии игры.');
           if(room.password&&room.password!==m.password)return error('Введите верный пароль комнаты');
           if(room.match.result)return error('Идёт голосование. Дождитесь следующего матча');
           if(room.opt.mode==='royale'&&room.match.start!==null&&now>=room.match.start)return error('Битва уже началась. Дождитесь следующего матча');
@@ -151,10 +163,11 @@ export function createGameServer() {
   }
 
   server.on('upgrade',(req,socket,head)=>{
-    if(req.url!=='/ws'||!WS.isWebSocket(req)||req.headers['sec-websocket-version']!=='13'
+    const atlas=req.url==='/ws/atlas';
+    if((req.url!=='/ws'&&!(dual&&atlas))||!WS.isWebSocket(req)||req.headers['sec-websocket-version']!=='13'
       ||!originAllowed(req)||peers.size>=450){socket.destroy();return}
     const ws=new WS(req,socket,head,[],{maxLength:1024});
-    const c={ws,socket,room:null,player:null,budget:100,prev:performance.now(),lastList:-Infinity,alive:true};
+    const c={ws,socket,catalog:dual?(atlas?'atlas':'legacy'):undefined,room:null,player:null,budget:100,prev:performance.now(),lastList:-Infinity,alive:true};
     peers.add(c);
     ws.on('message',e=>{
       const now=performance.now();
@@ -205,7 +218,7 @@ export function createGameServer() {
 
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
   const port=Number(process.env.PORT||8080), host=process.env.HOST||'0.0.0.0';
-  const game=createGameServer();
+  const game=createGameServer({dual:process.env.TANKRUSH_ATLAS!=='0'});
   game.server.listen(port,host,()=>console.log('Tank Rush  |  http://localhost:'+game.server.address().port+'  |  '+host));
   for(const sig of ['SIGINT','SIGTERM'])process.once(sig,()=>game.stop());
 }

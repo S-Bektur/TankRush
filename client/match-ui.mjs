@@ -116,6 +116,7 @@ export function hud(b){
   panel(b,m);
 }
 export function groundFX(c,m,now,mini=false){
+  const {w:W,h:H}=MAPS[m.map];
   if(m.mode==='survival'||m.mode==='elimination'){
     for(const [i,h] of m.homes.entries()){
       if(i&&m.mode==='survival')continue;
@@ -184,7 +185,7 @@ export function flags(c,m){
   }
 }
 export function weather(c,m,p,now){
-  const theme=MAPS[m.map].theme;
+  const {theme,w:W,h:H}=MAPS[m.map];
   if(theme==='lava'){
     for(const [x,y] of [[440,520],[1400,680],[920,280],[920,920]]){
       for(let i=0;i<5;i++){

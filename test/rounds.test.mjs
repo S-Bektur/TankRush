@@ -35,7 +35,8 @@ test('Elimination waits for two teams, late arrivals spectate, ties do not award
 });
 test('Survival returns every player to a separate safe home tile with upgraded health on every map',t=>{
   enableAllMaps(t);
-  for(const [id] of MAPS.entries()){
+  for(const [id,map] of MAPS.entries()){
+    if(map.points&&map.atlasMode!=='survival')continue;
     const r=new Arena('WAVE',id,false,{mode:'survival'});
     for(let i=0;i<4;i++)r.add('p'+i,i,0);
     r.tick(10,.01);

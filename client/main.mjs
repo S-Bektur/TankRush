@@ -4,7 +4,7 @@ import { makeGround } from './terrain.mjs';
 import {career} from './career.mjs';
 import { Battle } from './battle.mjs';
 
-import {applySettings,allowedClasses,respawnTimes,MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
+import {applySettings,allowedClasses,respawnTimes,MODES,FEATURES,limits,teams,mapsForMode} from '../shared/modes.mjs';
 let kind=Number(get('kind','0')),map=Number(get('map','0')),bots=3;
 if(!validTank(kind))kind=roster[0];
 if(!mapIds.includes(map))map=mapIds[0];
@@ -53,43 +53,74 @@ $('specs').onclick=()=>{
 };
 tankButtons($('tanks'),chooseTank);
 showTank(kind);
+const localRoom=document.body.hasAttribute('data-local-room');
+const roomAccess=$('create').querySelector('.roomAccess'), roomPracticeNote=$('create').querySelector('.roomPracticeNote');
+if(localRoom){roomAccess.hidden=true;roomPracticeNote.hidden=false;$('roomSubmit').textContent='Начать тренировку'}
+let shownMap=-1;
+const arenaChoices=()=>mapsForMode($('mode').value);
+function roomSummary(){
+  const mode=$('mode').value, label=MODES[mode]?.[0]||'';
+  const cap=Number($('cap').value), count=teams(mode)?cap/2+' × '+cap/2:cap+' мест';
+  const parts=mode==='survival'?[label,count]:[label,count,bots===0?'без ботов':'ботов: '+bots];
+  $('roomSummary').textContent=parts.join(' · ');
+}
+function drawRoomMap(){
+  const choices=arenaChoices(),canvas=$('roomMapCanvas'),c=canvas.getContext('2d');
+  if(!choices.includes(shownMap))shownMap=choices[0]??-1;
+  const world=MAPS[shownMap],isRandom=map<0&&!!world;
+  c.fillStyle='#12242c';c.fillRect(0,0,canvas.width,canvas.height);
+  if(world){
+    const ground=makeGround(world,.36),scale=Math.max(canvas.width/ground.width,canvas.height/ground.height);
+    const width=ground.width*scale,height=ground.height*scale;
+    c.drawImage(ground,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+  }
+  $('roomMapSize').textContent=world?world.cols+' × '+world.rows:'';
+  $('roomMapSize').title='Размер в клетках';
+  $('roomMapName').textContent=isRandom?'Случайная карта':world?.name||'Нет доступных карт';
+  $('feature').textContent=isRandom?'Одна из '+choices.length+' карт этого режима':world?.feature||FEATURES[shownMap]||'Выберите другой режим';
+  $('randomMap').ariaPressed=String(isRandom);
+  $('randomMap').disabled=choices.length<2;
+  $('mapPrev').disabled=$('mapNext').disabled=choices.length<2;
+  $('roomSubmit').disabled=!choices.length;
+  for(const btn of $('maps').children)btn.ariaPressed=String(Number(btn.dataset.kind)===map);
+}
 function chooseMap(i){
+  const choices=arenaChoices();
+  if(i!==-1&&!choices.includes(i))return;
   map=i;
-  if(i>=0)save('map',i);
-  $('feature').textContent=FEATURES[i]||'Сервер выберет случайную доступную карту';
-  $('randomMap').classList.toggle('picked',i<0);
-  mark($('maps'),i);
-  sound('pick');
+  if(i>=0)shownMap=i;
+  save('map-'+$('mode').value,i);
+  drawRoomMap();sound('pick');
 }
 function prepareMaps(){
-  const root=$('maps');
-  if(root.children.length)return;
-  MAPS.forEach((world,i)=>{
-    if(!mapIds.includes(i))return;
-    const btn=document.createElement('button');
-    btn.dataset.kind=i;
-    btn.type='button';
-    btn.className='mapPick';
-    btn.innerHTML='<canvas width="460" height="300"></canvas><strong>'+world.name+'</strong>'+tick;
-    const ctx=btn.firstChild.getContext('2d');
-    const ground=makeGround(world,.25);
-    ctx.drawImage(ground,0,0,460,300);
-    btn.onclick=()=>chooseMap(i);
-    root.append(btn);
-  });
-  mark(root,map);
-  $('feature').textContent=FEATURES[map]||'Сервер выберет случайную доступную карту';
+  const root=$('maps'),choices=arenaChoices(),key=choices.join(',');
+  if(root.dataset.choices!==key){
+    root.dataset.choices=key;
+    root.replaceChildren(...choices.map(i=>{
+      const btn=document.createElement('button');
+      btn.type='button';btn.dataset.kind=i;btn.ariaLabel=MAPS[i].name;btn.title=MAPS[i].name;
+      btn.onclick=()=>chooseMap(i);return btn;
+    }));
+  }
+  drawRoomMap();
 }
+function cycleMap(step){
+  const choices=arenaChoices();
+  if(!choices.length)return;
+  chooseMap(choices[(choices.indexOf(shownMap)+step+choices.length)%choices.length]);
+}
+$('mapPrev').onclick=()=>cycleMap(-1);
+$('mapNext').onclick=()=>cycleMap(1);
 function changeBots(n){
   const max=$('mode').value==='survival'?0:Number($('cap').value)-1;
   bots=clamp(n,0,max);
   $('bots').textContent=bots;
   $('minus').disabled=bots===0;
   $('plus').disabled=bots===max;
-  sound('pick');
+  roomSummary();
 }
-$('minus').onclick=()=>changeBots(bots-1);
-$('plus').onclick=()=>changeBots(bots+1);
+$('minus').onclick=()=>{changeBots(bots-1);sound('pick')};
+$('plus').onclick=()=>{changeBots(bots+1);sound('pick')};
 
 function fillOptions(){
   const selected=$('mode').value;
@@ -99,7 +130,8 @@ function fillOptions(){
   }
   $('respawn').replaceChildren(...respawnTimes.map(n=>new Option(n+' сек.',n,n===settings.respawn,n===settings.respawn)));
   for(const [id,[name]] of Object.entries(MODES))$('mode').add(new Option(name,id));
-  if(Object.hasOwn(MODES,selected))$('mode').value=selected;
+  const preferred=selected||get('room-mode','flag');
+  if(Object.hasOwn(MODES,preferred))$('mode').value=preferred;
 }
 fillOptions();
 const classLabels={'Лёгкий':'Лёгкие','Средний':'Средние','Тяжёлый':'Тяжёлые'};
@@ -131,19 +163,27 @@ function classSettings(mode){
 }
 function modeChanged(){
   const mode=$('mode').value,[min,max]=limits(mode);
+  save('room-mode',mode);
+  const choices=arenaChoices(),preferred=Number(get('map-'+mode,String(choices[0]??-1)));
+  map=preferred===-1||choices.includes(preferred)?preferred:choices[0]??-1;
+  shownMap=map>=0?map:choices[0]??-1;
+  if(dialog==='create')prepareMaps();
   $('goal').textContent=MODES[mode][1];
   $('huntLabel').hidden=mode!=='survival';
   classSettings(mode);
   $('cap').replaceChildren();
   for(let i=min;i<=max;i+=teams(mode)?2:1)$('cap').add(new Option(teams(mode)?i/2+' × '+i/2:String(i),i));
-  $('cap').value=String(mode==='royale'?12:Math.min(max,8));
+  const suggested=mode==='royale'?12:teams(mode)?6:Math.min(max,8);
+  const savedCap=get('room-cap-'+mode,String(suggested));
+  $('cap').value=[...$('cap').options].some(o=>o.value===savedCap)?savedCap:String(suggested);
+  $('roomCapLabel').textContent=teams(mode)?'Команды':'Игроки';
   $('respawn').disabled=['royale','survival','elimination'].includes(mode);
-  $('bots').parentElement.parentElement.hidden=mode==='survival';
-  changeBots(mode==='royale'?11:mode==='duel'?1:teams(mode)?7:3);
+  $('create').querySelector('.botRow').hidden=mode==='survival';
+  changeBots(Number(get('room-bots-'+mode,String(mode==='duel'?1:teams(mode)||mode==='royale'?Number($('cap').value)-1:3))));
 }
-$('mode').onchange=modeChanged;
-$('cap').onchange=()=>changeBots(teams($('mode').value)||$('mode').value==='royale'?Number($('cap').value)-1:bots);
-$('randomMap').onclick=()=>chooseMap(-1);
+$('mode').onchange=()=>{modeChanged();sound('pick')};
+$('cap').onchange=()=>{save('room-cap-'+$('mode').value,$('cap').value);changeBots(bots);sound('pick')};
+$('randomMap').onclick=()=>chooseMap(map<0?shownMap:-1);
 modeChanged();
 function fail(message){
   $('career').disabled=false;
@@ -225,8 +265,7 @@ function acceptSettings(message){
       if(map!==-1&&!mapIds.includes(map))map=mapIds[0];
       tankButtons($('tanks'),chooseTank);
       showTank(kind);
-      $('maps').replaceChildren();
-      $('randomMap').classList.toggle('picked',map===-1);
+      $('maps').dataset.choices='';
       if(dialog==='create')prepareMaps();
       fillOptions();
       modeChanged();
@@ -244,7 +283,7 @@ function acceptSettings(message){
 }
 function connect(){
   const configured=document.querySelector('meta[name="game-server"]').content;
-  const url=configured||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  const url=configured||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/atlas');
   if(location.protocol==='file:' && !configured){
     setConnected('off','Нет сервера');
     fail('Для игры по сети запустите сервер и откройте его адрес.');
@@ -304,7 +343,7 @@ function openDialog(id,title){
   dialog=id;
   $('dialogTitle').textContent=title;
   for(const k of ['create','join','guide','personal','pause','scores'])$(k).hidden=k!==id;
-  if(id==='create'){prepareMaps();refreshTank(kind)}
+  if(id==='create'){$('roomAdvanced').open=false;prepareMaps();refreshTank(kind)}
   if(id==='join'){
     $('rooms').replaceChildren();
     send({type:'list'});
@@ -317,7 +356,7 @@ function openDialog(id,title){
   if(id==='join')$('joinCode').focus();
   sound('pick');
 }
-$('createRoom').onclick=()=>openDialog('create','Настройка боя');
+$('createRoom').onclick=()=>openDialog('create','Создать комнату');
 $('joinRoom').onclick=()=>openDialog('join','Войти в комнату');
 $('preferences').onclick=()=>openDialog('personal','Настройки');
 const defaultReplayNote=$('replayNote').textContent;
@@ -345,7 +384,10 @@ $('quick').onclick=()=>enter({type:'quick'});
 $('create').onsubmit=e=>{
   e.preventDefault();
   const settings=Object.fromEntries(['cap','level','minutes','respawn'].map(k=>[k,Number($(k).value)]));
-  enter({type:'create',classes:chosenClasses(),kind:Number($('firstTank').value),map:map<0?mapIds[Math.floor(Math.random()*mapIds.length)]:map,bots,...settings,mode:$('mode').value,
+  const mode=$('mode').value, options=mapsForMode(mode);
+  if(!options.length)return fail('Нет доступных карт для этого режима');
+  save('room-bots-'+mode,bots);
+  enter({type:'create',classes:chosenClasses(),kind:Number($('firstTank').value),map:options.includes(map)?map:options[Math.floor(Math.random()*options.length)],bots,...settings,mode,
     modifier:$('modifier').value,destructible:$('destructible').checked,hunt:$('hunt').checked,ults:$('ults').checked,heals:$('heals').checked,password:$('password').value,private:$('private').checked});
 };
 $('joinCode').oninput=()=>{$('joinCode').value=$('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};

@@ -4,15 +4,15 @@ import {initialSettings} from '../shared/rules.mjs';
 import {applySettings} from '../shared/modes.mjs';
 
 const hash=s=>createHash('sha256').update(s).digest();
-export function controlRoom(rooms,peers,send){
+export function controlRoom(rooms,peers,send,startConfig=initialSettings,clientConfig=(config)=>config){
   const key=process.env.ADMIN_TOKEN||'';
   const blocked=new Set(),log=[];
-  let config=initialSettings,revision=0,event={name:'',factor:1,until:0};
+  let config=startConfig,revision=0,event={name:'',factor:1,until:0};
   function record(message){
     log.unshift(new Date().toISOString()+' '+String(message).slice(0,240));
     log.length=Math.min(60,log.length);
   }
-  const snapshot=()=>({type:'settings',schema:1,config});
+  const snapshot=c=>({type:'settings',schema:1,config:clientConfig(config,c)});
   function command(m){
     switch(m.action){
       case 'state':break;
@@ -21,7 +21,7 @@ export function controlRoom(rooms,peers,send){
         if(rooms.size)throw Error('Дождитесь закрытия всех комнат.');
         applySettings(m.config);
         config=m.config;revision++;
-        for(const c of peers)if(c.sentSettings)send(c,snapshot());
+        for(const c of peers)if(c.sentSettings)send(c,snapshot(c));
         break;
       case 'notice':{
         const message=String(m.message||'').trim().slice(0,180);

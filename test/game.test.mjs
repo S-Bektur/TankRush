@@ -6,7 +6,7 @@ import { MAPS,mapIds,TANKS,ULTS,MAX_PLAYERS,RESPAWN,SHIELD,center,cellOf,distanc
 import { Arena, forViewer } from '../server/arena.mjs';
 import { createGameServer } from '../server/server.mjs';
 
-for(const [index,map] of MAPS.entries())test(map.name+' has no sealed spawns or unreachable pickups',t=>{
+for(const [index,map] of MAPS.entries())if(!map.points)test(map.name+' has no sealed spawns or unreachable pickups',t=>{
   enableAllMaps(t);
   const reached=new Set([map.open[0]]);
   for(const i of reached)for(const j of map.exits[i])reached.add(j);
@@ -731,7 +731,7 @@ test('Twenty WebSocket players replace nineteen bots and receive the same arena'
   const all=await Promise.all(Array.from({length:21},()=>client(ws)));
   t.after(()=>all.forEach(c=>c.close()));
   const [host,...guests]=all;
-  const map=mapIds.at(-1);
+  const map=mapIds.filter(i=>!MAPS[i].atlasMode).at(-1);
   host.send({type:'create',name:'Host',kind:2,mode:'solo',cap:20,bots:19,map});
   const {code}=await host.next('joined');
   for(const [i,c] of guests.entries()){

@@ -59,10 +59,19 @@ export function options(m={}){
     respawn:(respawnTimes.includes(m.respawn)?m.respawn:settings.respawn)*1000,
     heals:settings.heals&&m.heals!==false,ults:settings.ults&&m.ults!==false,level:[0,1,2].includes(m.level)?m.level:1};
 }
+export function mapsForMode(mode,catalog){
+  return mapIds.filter(i=>{
+    const owner=MAPS[i].atlasMode;
+    if(catalog==='legacy')return !owner;
+    if(catalog==='atlas')return owner===mode;
+    return !owner||owner===mode;
+  });
+}
 export function arenaMap(id,mode){
   if(!mapIds.includes(id))throw Error('Карта отключена');
   const src=MAPS[id],cells=src.cells.slice();
-  if(mode!=='duel')return {...src,cells};
+  if(src.atlasMode&&src.atlasMode!==mode&&(!mapIds.some(i=>!MAPS[i].atlasMode)||src.theme!=='dam'))throw Error('Карта не подходит для режима');
+  if(mode!=='duel'||src.points)return {...src,cells,small:false};
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
     const edge=x<4||x>18||y<3||y>11;
     const dx=x-11,dy=y-7;
@@ -78,6 +87,6 @@ export function terrain(map){
   const bridges=t==='isles'?tiles([7,3],[7,7],[7,11],[15,3],[15,7],[15,11]):t==='kyrgyz'?tiles([11,3],[11,7],[11,11]):[];
   const lava=t==='lava'?tiles([4,5],[5,5],[5,6],[5,7],[6,7],[7,7],[10,3],[11,3],[12,11],[11,11],[18,9],[17,9],[17,8],[17,7],[16,7],[15,7]):[];
   const barrels=t==='factory'?tiles([5,4],[17,10],[9,7],[13,7],[14,4],[8,10]):[];
-  const free=p=>!map.cells[cellOf(p.x,p.y)];
+  const free=p=>!map.cells[cellOf(p.x,p.y,map.cols)];
   return {bridges:bridges.filter(free),lava:lava.filter(free),barrels:barrels.filter(free)};
 }

@@ -1,5 +1,5 @@
 import {COLS,mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
-import {arenaMap,terrain,tiles,teams,ally} from '../shared/modes.mjs';
+import {arenaMap,terrain,tiles,teams,ally,mapsForMode} from '../shared/modes.mjs';
 
 const rand=n=>Math.floor(Math.random()*n);
 const choose=list=>list[rand(list.length)];
@@ -7,7 +7,7 @@ const midpoint={x:W/2,y:H/2};
 const env={id:0,name:'Арена',team:0,kills:0,energy:0,damage:0};
 const label=t=>t===1?'Синие':'Красные';
 const boosts=['power','armor','speed'];
-const closest=(map,x,y)=>map.open.map(center).sort((a,b)=>distance(a,{x,y})-distance(b,{x,y}))[0];
+const closest=(map,x,y)=>map.open.map(i=>center(i,map.cols)).sort((a,b)=>distance(a,{x,y})-distance(b,{x,y}))[0];
 export class Match{
   constructor(room,id,opt,round=1){
     this.room=room;this.opt=opt;this.mode=opt.mode;this.round=round;
@@ -16,8 +16,10 @@ export class Match{
     this.broken=[];this.durability=new Map();this.meteor=null;
     this.start=null;this.score=[0,0];this.wave=0;this.votes=new Map();this.result=null;
     this.nextMeteor=0;this.nextHazard=0;this.nextBonus=0;this.bonuses=[];this.platforms=[];
-    this.zone={...closest(room.map,W/2,H/2),r:opt.mode==='royale'?1130:135};this.rotation=0;
-    this.homes=[closest(room.map,120,H/2),closest(room.map,W-120,H/2)];
+    const {w,h,points}=room.map;
+    this.royaleStart=room.map.points?Math.ceil(Math.hypot(w,h)/2)+100:1130;
+    this.zone={...(points?.H?.[0]??closest(room.map,w/2,h/2)),r:opt.mode==='royale'?this.royaleStart:135};this.rotation=0;
+    this.homes=points?.F||points?.B||points?.S||(points?.V?[points.V[0],points.E[0]]:null)||[closest(room.map,120,h/2),closest(room.map,w-120,h/2)];
     this.flags=this.mode==='flag'?this.homes.map((h,i)=>({...h,team:i+1,carrier:0,drop:0})):[];
     this.bases=this.mode==='siege'?this.homes.map((h,i)=>({...h,id:-i-1,team:i+1,base:true,hp:3000,kind:1,shield:0,name:'Штаб',nextFire:0})):[];
     this.oneLife=['royale','survival','elimination'].includes(this.mode);
@@ -93,9 +95,10 @@ export class Match{
     if(this.result)return;
     const players=this.room.players.filter(p=>this.mode!=='survival'||!p.bot);
     const ranked=players.slice().sort((a,b)=>(this.mode==='royale'?Number(a.out)-Number(b.out):0)||b.points-a.points||b.kills-a.kills||b.damage-a.damage||a.deaths-b.deaths);
-    const pool=mapIds.filter(i=>i!==this.room.mapId);
+    const compatible=mapsForMode(this.mode,this.room.catalog);
+    const pool=this.room.previewOnly?[this.room.mapId]:this.room.map.atlasMode?compatible.slice():compatible.filter(i=>i!==this.room.mapId);
     if(!pool.length)pool.push(this.room.mapId);
-    const maps=Array.from({length:Math.min(3,pool.length)},()=>pool.splice(rand(pool.length),1)[0]);
+    const maps=Array.from({length:Math.min(this.room.map.atlasMode?2:3,pool.length)},()=>pool.splice(rand(pool.length),1)[0]);
     const mvp=ranked.find(p=>p.team&&label(p.team)===winner)||ranked[0];
     const winners=players.filter(p=>this.mode==='survival'?['Босс повержен','Все волны пройдены'].includes(winner):
       teams(this.mode)?label(p.team)===winner:p.id===winnerId).map(p=>p.id);
@@ -171,6 +174,7 @@ export class Match{
   }
   before(now){
     const {room,mode,opt}=this;
+    const {w,h,cols,points}=room.map;
     if(this.result){if(now>=this.result.until)this.restart(now);return false}
     if(mode==='elimination'){
       const both=[1,2].every(t=>room.players.some(p=>p.team===t));
@@ -215,9 +219,9 @@ export class Match{
     if(mode==='hill'&&Math.floor(sec/45)>this.rotation){
       this.rotation=Math.floor(sec/45);
       const [x,y]=[[.5,.5],[.23,.3],[.76,.72],[.26,.7],[.74,.3]][this.rotation%5];
-      this.zone={...closest(room.map,W*x,H*y),r:135};
+      this.zone={...(points?.H?.[this.rotation%points.H.length]??closest(room.map,w*x,h*y)),r:135};
     }
-    if(mode==='royale')this.zone.r=Math.max(22,1130-Math.max(0,sec-10)*6);
+    if(mode==='royale')this.zone.r=Math.max(22,this.royaleStart-Math.max(0,sec-10)*(room.map.points?Math.max(6,this.royaleStart/175):6));
     if(room.map.theme==='factory'){
       const prev=this.platforms;
       this.platforms=[1,-1].map((s,i)=>{
@@ -233,7 +237,7 @@ export class Match{
     if(['royale','chaos'].includes(mode)&&now>=this.nextBonus){
       const count=this.nextBonus?1:mode==='royale'?15:6;
       for(let i=0;i<count&&this.bonuses.length<20;i++){
-        const pos=center(choose(room.map.open));
+        const pos=center(choose(room.map.open),cols);
         if(!this.bonuses.some(b=>distance(b,pos)<50))this.bonuses.push({...pos,stat:choose(boosts)});
       }
       this.nextBonus=now+4500;
@@ -242,25 +246,25 @@ export class Match{
   }
   hitCover(x,y,dx,dy){
     if(!this.opt.destructible)return;
-    const map=this.room.map;
-    const i=[[Math.sign(dx)*5,0],[0,Math.sign(dy)*5],[0,0]].filter(([a,b])=>x+a>=0&&y+b>=0&&x+a<W&&y+b<H)
-      .map(([a,b])=>cellOf(x+a,y+b)).find(j=>map.cells[j]===2||map.cells[j]===1&&['city','grass','neon'].includes(map.theme));
+    const map=this.room.map,{w,h,cols}=map;
+    const i=[[Math.sign(dx)*5,0],[0,Math.sign(dy)*5],[0,0]].filter(([a,b])=>x+a>=0&&y+b>=0&&x+a<w&&y+b<h)
+      .map(([a,b])=>cellOf(x+a,y+b,cols)).find(j=>map.cells[j]===2||map.cells[j]===1&&['city','grass','neon'].includes(map.theme));
     if(i===undefined)return;
     if(map.small&&(i%COLS<4||i%COLS>18||Math.floor(i/COLS)<3||Math.floor(i/COLS)>11))return;
     const hp=(this.durability.get(i)??(map.cells[i]===2?3:5))-1;
     this.durability.set(i,hp);
     if(hp)return;
     map.cells[i]=0;this.broken.push(i);
-    Object.assign(map,layout(map.name,map.theme,map.cells,map.heals));
-    const p=center(i);this.room.events.push(['blast',p.x,p.y,45]);
+    Object.assign(map,layout(map.name,map.theme,map.cells,map.heals,map.cols,map.rows));
+    const p=center(i,cols);this.room.events.push(['blast',p.x,p.y,45]);
   }
   bridge(b,open,now){
     const {map,players}=this.room;
     b.hp=open?4:0;b.until=open?0:now+12000;
-    const index=cellOf(b.x,b.y);map.cells[index]=open?0:3;
-    Object.assign(map,layout(map.name,map.theme,map.cells,map.heals));
+    const index=cellOf(b.x,b.y,map.cols);map.cells[index]=open?0:3;
+    Object.assign(map,layout(map.name,map.theme,map.cells,map.heals,map.cols,map.rows));
     if(!open)for(const p of players)if(p.hp&&touches(map,p.x,p.y,TANKS[p.kind].radius)){
-      const safe=map.open.map(center).filter(t=>!players.some(q=>q!==p&&q.hp&&distance(q,t)<63)).sort((a,c)=>distance(p,a)-distance(p,c))[0];
+      const safe=map.open.map(i=>center(i,map.cols)).filter(t=>!players.some(q=>q!==p&&q.hp&&distance(q,t)<63)).sort((a,c)=>distance(p,a)-distance(p,c))[0];
       if(safe)Object.assign(p,safe);
     }
   }
@@ -357,7 +361,8 @@ export class Match{
   state(now){
     const left=t=>Math.max(0,Math.ceil((t-now)/1000));
     const {mode,room}=this;
-    return {broken:this.broken,meteor:this.meteor,mode,round:this.round,map:room.mapId,score:this.score,opt:this.opt,storm:this.storm,
+    const coverDamage=room.map.atlasMode?[...this.durability].filter(([,hp])=>hp>0):null;
+    return {broken:this.broken,coverDamage,meteor:this.meteor,mode,round:this.round,map:room.mapId,score:this.score,opt:this.opt,storm:this.storm,
       leg:this.leg,legTime:left(this.legEnd),intermission:left(this.pauseUntil),legWinner:this.legWinner,
       waiting:this.start===null&&['royale','duel','elimination'].includes(mode),prep:left(this.start),time:this.end?left(this.end):0,
       flags:this.flags,homes:this.homes,bases:this.bases.map(({x,y,team,hp})=>({x,y,team,hp})),

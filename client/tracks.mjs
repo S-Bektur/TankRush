@@ -8,8 +8,9 @@ const lifetime=6000, batchMs=125;
 export class Tracks {
   constructor(map){
     this.batches=[];
-    this.colors=palettes[map.theme];
+    this.colors=palettes[map.theme]??{ink:map.palette[2]};
     this.ground=new Path2D();
+    const COLS=map.cols;
     for(const i of map.open)this.ground.rect(i%COLS*CELL,Math.floor(i/COLS)*CELL,CELL,CELL);
   }
   move(q,x,y,now){

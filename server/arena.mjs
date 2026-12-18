@@ -19,8 +19,9 @@ function clearPath(map,from,to,r,shot) {
 
 // Find a reachable steering point. Cut across corners only when the whole hull fits.
 function waypoint(map,bot,goal) {
-  const start=cellOf(bot.x,bot.y),end=cellOf(goal.x,goal.y);
-  const via=new Int16Array(COLS*ROWS).fill(-1);
+  const {cols,rows}=map;
+  const start=cellOf(bot.x,bot.y,cols),end=cellOf(goal.x,goal.y,cols);
+  const via=new Int16Array(cols*rows).fill(-1);
   via[start]=start;
   const queue=[start];
   for(let n=0;n<queue.length && via[end]===-1;n++) {
@@ -29,13 +30,13 @@ function waypoint(map,bot,goal) {
       queue.push(next);
     }
   }
-  if(via[end]===-1)return center(start);
+  if(via[end]===-1)return center(start,cols);
   const route=[];
-  for(let i=end;i!==start;i=via[i])route.push(center(i));
+  for(let i=end;i!==start;i=via[i])route.push(center(i,cols));
   for(const point of route.slice(-4)){
     if(clearPath(map,bot,point,TANKS[bot.kind].radius+0.1,false))return point;
   }
-  return center(start);
+  return center(start,cols);
 }
 
 const hidden=(p,now)=>p.kind===3&&p.activeUntil>now;
@@ -93,6 +94,7 @@ function think(room,bot,now){
 export class Arena {
   constructor(code,mapId,isPrivate=false,settings={}) {
     this.code=code;
+    this.catalog=settings.catalog;
     this.mapId=mapId;
     this.opt=options(settings);
     this.match=new Match(this,mapId,this.opt);
@@ -135,31 +137,36 @@ export class Arena {
   }
   spawn(p,now) {
     // Sample points far from active players, with room to maneuver at the edges.
-    const choices=this.map.open;
+    const {open:choices,cols,rows,w,h,points}=this.map;
     let best=-Infinity, loc;
     const others=this.players.filter(q=>q!==p && q.hp>0);
     const offset=rand(choices.length);
     for(let k=0;k<choices.length;k++){
-      const i=choices[(offset+k)%choices.length],point=center(i);
+      const i=choices[(offset+k)%choices.length],point=center(i,cols);
       const separation=others.reduce((v,q)=>Math.min(v,distance(point,q)),680);
       if(separation<2*CELL)continue;
       const home=p.team&&distance(point,this.match.homes[p.team-1]);
       if((this.match.flags.length||this.match.bases.length)&&this.match.homes.some(h=>distance(h,point)<145))continue;
       if(this.match.stage.lava.some(v=>v.x===point.x&&v.y===point.y))continue;
-      const wall=i%COLS===0||i%COLS===COLS-1||i<COLS||i>=(ROWS-1)*COLS;
+      const wall=i%cols===0||i%cols===cols-1||i<cols||i>=(rows-1)*cols;
       const score=separation+rand(135)-home*1.9-(wall?240:0)+(this.map.exits[i].length-4)*32;
       if(score>best){best=score;loc=point}
     }
-    if(!loc)loc=choices.map(center).sort((a,b)=>Math.min(...others.map(q=>distance(q,b)))-Math.min(...others.map(q=>distance(q,a))))[0];
+    if(!loc)loc=choices.map(i=>center(i,cols)).sort((a,b)=>Math.min(...others.map(q=>distance(q,b)))-Math.min(...others.map(q=>distance(q,a))))[0];
     // Use separate safe tiles around the team home, even for surviving players.
     if(this.opt.mode==='elimination'||(this.opt.mode==='survival'&&!p.bot)){
       const home=this.match.homes[p.team-1];
-      const safe=choices.map(center).filter(v=>!others.some(o=>distance(o,v)<70)&&
+      const safe=choices.map(i=>center(i,cols)).filter(v=>!others.some(o=>distance(o,v)<70)&&
         !this.match.stage.lava.some(h=>distance(h,v)<50)&&!this.match.stage.bridges.some(h=>distance(h,v)<50)&&
         !this.match.stage.barrels.some(h=>distance(h,v)<50));
       loc=safe.sort((a,b)=>distance(a,home)-distance(b,home))[0]||loc;
     }
-    const a=Math.atan2(ROWS*CELL/2-loc.y,COLS*CELL/2-loc.x);
+    if(this.opt.mode==='survival'&&p.bot&&points?.E?.length){
+      loc=choices.map(i=>center(i,cols)).filter(v=>!others.some(o=>distance(o,v)<70))
+        .map(v=>[v,Math.min(...points.E.map(e=>distance(v,e)))+rand(90)])
+        .sort((a,b)=>a[1]-b[1])[0]?.[0]||loc;
+    }
+    const a=Math.atan2(h/2-loc.y,w/2-loc.x);
     Object.assign(p,loc,{kind:p.next,hp:TANKS[p.next].hp,a,body:a,driveSpeed:0,shield:now+SHIELD,deadUntil:0,
       slow:0,quakeUntil:0,haste:0,frozen:0,venom:null,gasAt:0,pulse:0,activeUntil:0,request:false,rockets:0,rammed:new Set(),reload:0,remaining:0,nextShot:0,ready:now+1400,rethink:0,input:{...idle(),a},tap:false,updated:now});
     this.match.balance(p,now);

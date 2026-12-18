@@ -1,7 +1,7 @@
 import { Replay } from './replay.mjs';
-import { layout, settings, ULTS, TANKS, MAPS, RESPAWN, W,H,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
+import { layout, settings, ULTS, TANKS, MAPS, RESPAWN, W,H,center,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
 import { $, tankButtons, tankShortcut, mark, art, sound, save, showTank } from './ui.mjs';
-import { makeGround, oval, rect } from './terrain.mjs';
+import { makeGround, oval, rect, shape, line } from './terrain.mjs';
 import { Tracks } from './tracks.mjs';
 import { barrelLengths, tank, label, shot, pack, shotColors } from './sprites.mjs';
 
@@ -14,13 +14,15 @@ const ranking=players=>[...players].sort((a,b)=>b.kills-a.kills || a.deaths-b.de
 // Extra scenery lets the camera move beyond the walls. A vehicle at the
 // outer edge stays clear of the room button, health bar and minimap.
 const border=176;
-function scenery(ground){
+function scenery(ground,W,H){
+  const scale=Math.min(1,1840/W);
   const full=document.createElement('canvas');
-  full.width=W+2*border;full.height=H+2*border;
+  full.width=Math.ceil((W+2*border)*scale);full.height=Math.ceil((H+2*border)*scale);
   const ctx=full.getContext('2d',{alpha:false});
-  ctx.drawImage(ground,0,0,full.width,full.height);
+  ctx.scale(scale,scale);
+  ctx.drawImage(ground,0,0,W+2*border,H+2*border);
   ctx.fillStyle='#06142c99';
-  ctx.fillRect(0,0,full.width,full.height);
+  ctx.fillRect(0,0,W+2*border,H+2*border);
   ctx.shadowColor='#000a';ctx.shadowBlur=28;
   ctx.drawImage(ground,border,border,W,H);
   return full;
@@ -31,9 +33,10 @@ export class Battle {
     this.info=info;
     this.send=send;
     this.round=info.round||1;this.map=arenaMap(info.map,info.mode);
+    const {w:W,h:H}=this.map;
     const pixels=window.innerWidth*Math.min(2,window.devicePixelRatio||1);
     this.ground=makeGround(this.map,pixels>1550?2:pixels>1060?1.5:1);
-    this.scene=scenery(this.ground);
+    this.scene=scenery(this.ground,W,H);
     this.canvas=$('arena');
     this.ctx=this.canvas.getContext('2d',{alpha:false});
     this.mini=$('radar').getContext('2d');
@@ -83,6 +86,7 @@ export class Battle {
     $('feed').replaceChildren();
   }
   resize(){
+    const {w:W,h:H}=this.map;
     const dpr=Math.min(2,window.devicePixelRatio||1);
     this.sw=this.canvas.clientWidth;
     this.sh=this.canvas.clientHeight;
@@ -198,13 +202,28 @@ export class Battle {
       this.replay?.stop();this.views.clear();this.bullets.clear();this.fx=[];this.effects=[];
       this.tracks=new Tracks(this.map);this.picking=false;this.release();
     }
+    const {cols,rows,w:W,h:H}=this.map;
     const broken=state.match.broken||[];
     if(broken.length>(this.cleared||0)){
-      for(const i of broken)this.map.cells[i]=0;
+      for(const i of broken.slice(this.cleared||0)){
+        this.map.cells[i]=0;
+        if(this.map.atlasMode){
+          const {x,y}=center(i,cols);
+          this.burst(x,y,this.reduced?9:34,235,'#dbbc86',.76);
+          this.burst(x,y,this.reduced?5:19,136,'#8e8a72',.93);
+          this.popup(x,y,'ПРОХОД ОТКРЫТ','#ffe181');
+          if(this.map.points){
+            for(let j=0;j<(this.reduced?3:12);j++){
+              const a=j*2.4,v=45+9*j,life=.60+j*.025;
+              this.fx.push({x,y,vx:Math.sin(a)*v,vy:Math.cos(a)*v,life,max:life,r:3+j%5,color:this.map.palette[3],chip:true,angle:a});
+            }
+          }
+        }
+      }
       this.cleared=broken.length;
-      Object.assign(this.map,layout(this.map.name,this.map.theme,this.map.cells,this.map.heals));
+      Object.assign(this.map,layout(this.map.name,this.map.theme,this.map.cells,this.map.heals,cols,rows));
       this.ground=makeGround(this.map,this.ground.width/W);
-      this.scene=scenery(this.ground);
+      this.scene=scenery(this.ground,W,H);
       this.radar.getContext('2d').drawImage(this.ground,0,0,368,240);
       this.tracks=new Tracks(this.map);
     }
@@ -290,21 +309,22 @@ export class Battle {
     }
   }
   follow(p){
+    const {w:W,h:H}=this.map;
     const pad=clamp(this.vh*.146,95,border-5);
     this.cam.x=clamp(p.x-this.vw/2,-52,W-this.vw+52);
     this.cam.y=clamp(p.y-this.vh/2,-pad,H-this.vh+pad);
   }
   minimap(){
-    const c=this.mini;
+    const c=this.mini,{w:W,h:H}=this.map,sx=368/W,sy=240/H;
     c.drawImage(this.radar,0,0);
-    c.save();c.scale(.2,.2);groundFX(c,this.state.match,0,true);flags(c,this.state.match);c.restore();
+    c.save();c.scale(sx,sy);groundFX(c,this.state.match,0,true);flags(c,this.state.match);c.restore();
     const left=Math.max(0,this.cam.x),top=Math.max(0,this.cam.y);
     c.strokeStyle='#fff9';c.lineWidth=2;
-    c.strokeRect(left/5,top/5,(Math.min(W,this.cam.x+this.vw)-left)/5,(Math.min(H,this.cam.y+this.vh)-top)/5);
+    c.strokeRect(left*sx,top*sy,(Math.min(W,this.cam.x+this.vw)-left)*sx,(Math.min(H,this.cam.y+this.vh)-top)*sy);
     for(const p of this.state.players){
       if(!p.hp)continue;
       const me=p===this.me,r=me?8:6;
-      oval(c,p.x/5,p.y/5,r,r,me?'#b4ff49':p.team===1?'#48baff':'#ff543b',me?'#fff':'#2c1828',2.2);
+      oval(c,p.x*sx,p.y*sy,r,r,me?'#b4ff49':p.team===1?'#48baff':'#ff543b',me?'#fff':'#2c1828',2.2);
     }
   }
   burst(x,y,n,speed,color,duration){
@@ -403,6 +423,9 @@ export class Battle {
         const r=p.r*(2.1-a*1.6);
         oval(c,p.x,p.y,r,r*.88,'#8b766a');
         oval(c,p.x-1,p.y-2,r*.92,r*.78,'#fff3db');
+      }else if(p.chip){
+        c.save();c.translate(p.x,p.y);c.rotate(p.angle+6*(p.max-p.life));
+        c.fillStyle=p.color;c.fillRect(-p.r*a,-p.r*a/2,p.r*a*2,p.r*a);c.restore();
       }else if(p.text){
         c.font='900 21px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
         c.lineWidth=4;c.strokeStyle='#24172f';c.strokeText(p.text,p.x,p.y);
@@ -421,6 +444,7 @@ export class Battle {
     const me=this.me,age=Math.max(0,now-this.rx),c=this.ctx;
     const own=this.views.get(me.id);
     const m=this.state.match;
+    const {cols,w:W,h:H}=this.map;
     const focus=me.out?([...this.views.values()].find(v=>v.hp&&ally(me,v.target))||[...this.views.values()].find(v=>v.hp)||own):own;
     this.follow(focus);
     for(const q of this.views.values()){
@@ -443,9 +467,31 @@ export class Battle {
     c.setTransform(sc,0,0,sc,Math.round(sc*(-this.cam.x+shake())),Math.round(sc*(-this.cam.y+shake())));
     c.lineCap='round';c.lineJoin='round';
     if(this.cam.x<6||this.cam.y<6||this.cam.x+this.vw>W-6||this.cam.y+this.vh>H-6)
-      c.drawImage(this.scene,-border,-border);
+      c.drawImage(this.scene,-border,-border,W+2*border,H+2*border);
     c.drawImage(this.ground,0,0,W,H);
     this.tracks.draw(c,now);
+    if(this.map.atlasMode){
+      for(const [i,hp] of m.coverDamage||[]){
+        const {x,y}=center(i,cols);
+        line(c,x-30,y-21,x-12,y-10,3,'#2a3431');
+        line(c,x-12,y-10,x-20,y+4,3,'#2a3431');
+        line(c,x-20,y+4,x+5,y+19,3,'#2a3431');
+        if(hp===1){
+          const glow='#ffd875';
+          line(c,x+22,y-22,x+7,y-4,4,'#2a3431');
+          line(c,x+7,y-4,x+28,y+13,4,'#2a3431');
+          line(c,x+8,y-5,x+19,y+3,1.6,glow);
+        }
+      }
+      for(const i of m.broken||[]){
+        const {x,y}=center(i,cols);
+        oval(c,x,y,34,26,'#17282578');
+        for(let j=0;j<8;j++){
+          const a=j*2.4,l=17+(j*7)%23,u=x+Math.sin(a)*l,v=y+Math.cos(a)*l*.7;
+          shape(c,[u-4,v+5,u-2,v-3,u+5,v-4,u+6,v+3],j%2?'#bba267':'#746d51','#26372e',1.3);
+        }
+      }
+    }
     groundFX(c,m,now);
     if(m.meteor)oval(c,m.meteor.x,m.meteor.y,105,105,'#ff392944','#ffdf55',4+2*Math.sin(now/70));
     for(const [type,x,y,r,delay,left,id] of this.state.fields){

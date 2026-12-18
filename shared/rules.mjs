@@ -1,4 +1,5 @@
 import config from './settings.json' with {type:'json'};
+import {atlas} from './atlas.mjs';
 
 export const CLASSES=['Лёгкий','Средний','Тяжёлый'];
 function bad(key,expected){throw Error('shared/settings.json — '+key+' (ожидается '+expected+')')}
@@ -169,8 +170,8 @@ export const CELL=80, COLS=23, ROWS=15, W=COLS*CELL, H=ROWS*CELL;
 export const MAX_PLAYERS=20;
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 export const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
-export const cellOf=(x,y)=>Math.floor(x/CELL)+COLS*Math.floor(y/CELL);
-export const center=i=>({x:(i%COLS+.5)*CELL,y:(Math.floor(i/COLS)+.5)*CELL});
+export const cellOf=(x,y,cols=COLS)=>Math.floor(x/CELL)+cols*Math.floor(y/CELL);
+export const center=(i,cols=COLS)=>({x:(i%cols+.5)*CELL,y:(Math.floor(i/cols)+.5)*CELL});
 export const validTank=i=>Number.isInteger(i)&&roster.includes(i);
 
 // Rotation rates are in degrees per second. World angles are radians.
@@ -195,16 +196,55 @@ function arena(name, theme, blocks, heals) {
   }
   return layout(name,theme,cells,heals.map(([x,y])=>center(x+y*COLS)));
 }
-export function layout(name,theme,cells,heals){
+export function layout(name,theme,cells,heals,cols=COLS,rows=ROWS){
   const open=[], exits=[];
   cells.forEach((type,i)=>{
     exits[i]=[];
     if(type) return;
     open.push(i);
-    for(const j of [i-1,i+1,i-COLS,i+COLS])
-      if(cells[j]===0 && Math.abs(i%COLS-j%COLS)<=1) exits[i].push(j);
+    for(const j of [i-1,i+1,i-cols,i+cols])
+      if(cells[j]===0 && Math.abs(i%cols-j%cols)<=1) exits[i].push(j);
   });
-  return {name,theme,cells,open,exits,heals};
+  return {name,theme,cells,open,exits,heals,cols,rows,w:cols*CELL,h:rows*CELL};
+}
+
+function atlasArena(info){
+  const {cols,rows}=info,cells=Array(cols*rows).fill(0);
+  const grid=(x,y)=>clamp(Math.floor(x*cols/100),0,cols-1)+cols*clamp(Math.floor(y*rows/60),0,rows-1);
+  for(const [x,y,w,h,type] of info.blocks){
+    const a=grid(x,y),b=grid(x+w-.01,y+h-.01);
+    // The artwork fills each obstacle's footprint, but a single barricade
+    // must cover just one cell along its short axis or it becomes a double lock.
+    const endX=type===2?a%cols:b%cols;
+    for(let j=Math.floor(a/cols);j<=Math.floor(b/cols);j++)for(let i=a%cols;i<=endX;i++)cells[i+j*cols]=type;
+  }
+  const markers=Object.fromEntries(Object.entries(info.markers).map(([k,v])=>[k,v.map(([x,y])=>grid(x,y))]));
+  for(const v of Object.values(markers))for(const i of v)cells[i]=0;
+  const visit=()=>{
+    const start=cells.findIndex(x=>!x),q=[start],seen=new Set(q);
+    for(const i of q)for(const j of [i-1,i+1,i-cols,i+cols])
+      if(cells[j]===0&&Math.abs(i%cols-j%cols)<=1&&!seen.has(j)){seen.add(j);q.push(j)}
+    return seen;
+  };
+  // Single-cell art wedges created by rounding must never become spawns.
+  // If rounding closes a genuine region, open the lowest-cost separator.
+  for(let attempt=0;attempt<cols*rows;attempt++){
+    const seen=visit(), missing=cells.findIndex((v,i)=>!v&&!seen.has(i));
+    if(missing<0)break;
+    const q=[missing],via=new Map([[missing,-1]]);
+    for(let n=0;n<q.length;n++){
+      const i=q[n];if(seen.has(i)){
+        for(let j=i;j!==-1;j=via.get(j))cells[j]=0;
+        break;
+      }
+      const adjacent=[i-1,i+1,i-cols,i+cols].filter(j=>j>=0&&j<cells.length&&Math.abs(i%cols-j%cols)<=1&&!via.has(j));
+      for(const j of adjacent.sort((a,b)=>cells[a]-cells[b])){via.set(j,i);q.push(j)}
+    }
+  }
+  const opens=cells.map((v,i)=>v?-1:i).filter(i=>i>=0);
+  const nearest=(x,y)=>opens.reduce((best,i)=>distance(center(i,cols),{x,y})<distance(center(best,cols),{x,y})?i:best,opens[0]);
+  const pickup=[[.30,.30],[.70,.70],[.30,.70],[.70,.30]].map(([x,y])=>center(nearest(x*cols*CELL,y*rows*CELL),cols));
+  return {...info,...layout(info.name,info.theme,cells,pickup,cols,rows),points:Object.fromEntries(Object.entries(markers).map(([k,v])=>[k,v.map(i=>center(i,cols))]))};
 }
 
 export const MAPS=[
@@ -254,14 +294,25 @@ export const MAPS=[
   arena('Кыргызские горы','kyrgyz',[
     [11,0,1,3,3],[11,4,1,3,3],[2,1,3,2],[5,3,1,3],[7,1,2,1,2],
     [1,6,2,1],[3,9,2,3],[6,8,2,1,2],[8,5,2,1],[9,9,1,3],[6,12,2,1]
-  ],[[4,7],[18,7],[10,3],[12,11]])
+  ],[[4,7],[18,7],[10,3],[12,11]]),
+  arena('Бирюзовая дамба','dam',[
+    // Water separates the two halves. North and south crossings stay open.
+    [11,0,1,3,3],[11,5,1,2,3],[11,7,1,1,2],
+    // Mirrored permanent cover along the banks and back approaches.
+    [4,2,2,1],[5,5,1,1],[4,8,2,1],[4,11,1,2],
+    [8,1,1,2],[8,5,1,1],[8,9,1,1],[8,12,1,2],
+    [2,4,1,1],[2,10,1,1]
+  ],[[6,3],[16,11],[6,11],[16,3]]),
+  ...atlas.slice(1).map(atlasArena)
 ];
+Object.assign(MAPS.find(m=>m.theme==='dam'),{atlasMode:'flag',feature:atlas[0].feature});
 
 export function touches(map,x,y,r,projectile=false) {
-  if(x<r || y<r || x>W-r || y>H-r) return true;
-  for(let j=Math.max(0,Math.floor((y-r)/CELL));j<=Math.min(ROWS-1,Math.floor((y+r)/CELL));j++){
-    for(let i=Math.max(0,Math.floor((x-r)/CELL));i<=Math.min(COLS-1,Math.floor((x+r)/CELL));i++){
-      const t=map.cells[j*COLS+i];
+  const {cols=COLS,rows=ROWS,w=W,h=H}=map;
+  if(x<r || y<r || x>w-r || y>h-r) return true;
+  for(let j=Math.max(0,Math.floor((y-r)/CELL));j<=Math.min(rows-1,Math.floor((y+r)/CELL));j++){
+    for(let i=Math.max(0,Math.floor((x-r)/CELL));i<=Math.min(cols-1,Math.floor((x+r)/CELL));i++){
+      const t=map.cells[j*cols+i];
       if(t===0 || (t===3 && projectile))continue;
       const dx=x-clamp(x,i*CELL,(i+1)*CELL), dy=y-clamp(y,j*CELL,(j+1)*CELL);
       if(dx*dx+dy*dy<r*r) return true;
