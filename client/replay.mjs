@@ -10,7 +10,9 @@ export class Replay{
   }
   stop(){
     this.playing=false;this.root.hidden=true;
-    this.pool.push(...this.queue.splice(0));
+    if(this.showingBest)this.queue.length=0;
+    else this.pool.push(...this.queue.splice(0));
+    this.showingBest=false;
     this.last=-Infinity;this.shown=null;
   }
   record(now){
@@ -25,6 +27,27 @@ export class Replay{
     if(f.canvas.width!==w||f.canvas.height!==h){f.canvas.width=w;f.canvas.height=h}
     f.canvas.getContext('2d',{alpha:false}).drawImage(src,0,0,w,h);
     f.time=this.last=now;this.queue.push(f);
+  }
+  highlight(score,now){
+    if(this.playing||this.queue.length<2||score<(this.best?.score||0))return;
+    // Keep one bounded clip, separate from the death replay's recycled frames.
+    const frames=this.queue.filter((_,i)=>i%2===0).map(f=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=f.canvas.width;canvas.height=f.canvas.height;
+      canvas.getContext('2d').drawImage(f.canvas,0,0);
+      return {canvas,time:f.time-now};
+    });
+    this.best={score,frames};
+  }
+  playBest(){
+    if(!this.best)return;
+    this.stop();
+    const now=performance.now();
+    this.showingBest=true;
+    this.queue=this.best.frames.map(f=>({canvas:f.canvas,time:now+f.time}));
+    this.last=now;
+    this.start(now);
+    this.root.querySelector('span').textContent='Ваш лучший момент';
   }
   start(now,killer,canChange){
     if(this.queue.length<2||now-this.last>350){this.stop();return}

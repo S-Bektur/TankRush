@@ -25,7 +25,7 @@ export class Practice {
       }
       const room=this.room=new Arena('Тренировка',m.map,false,m);
       const selected=room.opt.kinds.includes(m.kind)?m.kind:room.opt.kinds[0];
-      this.player=room.add(m.name,selected,now);
+      this.player=room.add(m.name,selected,now,false,m);
       room.addBots(m.bots,now);
       this.deliver({type:'joined',kinds:room.opt.kinds,selected,mode:room.opt.mode,map:m.map,code:room.code,id:this.player.id});
       let last=now;

@@ -1,4 +1,4 @@
-import {mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
+import {COLS,mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
 import {arenaMap,terrain,tiles,teams,ally} from '../shared/modes.mjs';
 
 const rand=n=>Math.floor(Math.random()*n);
@@ -13,8 +13,9 @@ export class Match{
     this.room=room;this.opt=opt;this.mode=opt.mode;this.round=round;
     room.mapId=id;room.map=arenaMap(id,opt.mode);
     this.stage=terrain(room.map);
+    this.broken=[];this.durability=new Map();this.meteor=null;
     this.start=null;this.score=[0,0];this.wave=0;this.votes=new Map();this.result=null;
-    this.nextHazard=0;this.nextBonus=0;this.bonuses=[];this.platforms=[];
+    this.nextMeteor=0;this.nextHazard=0;this.nextBonus=0;this.bonuses=[];this.platforms=[];
     this.zone={...closest(room.map,W/2,H/2),r:opt.mode==='royale'?1130:135};this.rotation=0;
     this.homes=[closest(room.map,120,H/2),closest(room.map,W-120,H/2)];
     this.flags=this.mode==='flag'?this.homes.map((h,i)=>({...h,team:i+1,carrier:0,drop:0})):[];
@@ -32,14 +33,16 @@ export class Match{
       p.team=count(1)<=count(2)?1:2;
     }
     if(mode==='survival')p.team=p.bot?2:1;
-    Object.assign(p,{streak:0,combo:0,lastKill:null,kills:0,deaths:0,damage:0,points:0,energy:0,boost:{power:0,armor:0,speed:0},out:false,boss:false,upgrade:false});
+    Object.assign(p,{byTank:{},streak:0,combo:0,lastKill:null,kills:0,deaths:0,damage:0,points:0,energy:0,boost:{power:0,armor:0,speed:0},out:false,boss:false,upgrade:false});
     p.next=mode==='race'?this.opt.kinds[0]:mode==='chaos'?choose(this.opt.kinds):p.choice;
     room.spawn(p,now);
     if(mode==='royale'&&this.start!==null&&now<this.start)p.shield=this.start+SHIELD;
     if((mode==='elimination'&&this.leg>0)||(mode==='royale'&&this.start!==null&&now>=this.start)){p.out=true;p.hp=0}
   }
   balance(p){
-    p.maxHp=TANKS[p.kind].hp+25*p.boost.armor;
+    p.byTank[p.kind]??=[0,0,0];
+    p.maxHp=TANKS[p.kind].hp+25*p.boost.armor+(p.commander===1?10:0);
+    if(this.opt.hunt&&p.boss){p.hp=p.maxHp*=4+this.opt.cap;return}
     if(this.mode==='survival'&&p.bot)p.maxHp=Math.round(p.maxHp*(.55+.09*this.wave)*(p.boss?4:1));
     p.hp=p.maxHp;
   }
@@ -69,15 +72,15 @@ export class Match{
       }
       this.room.bullets=[];this.room.fields=[];this.room.zones=[];
       if(!k.id)k=this.room.players.find(q=>q!==p)||k;
-      if(k.id&&++k.points>=5)this.finish(k.name,now);
+      if(k.id&&++k.points>=5)this.finish(k.name,now,k.id);
       return;
     }
     if(!k.id||k.base)return;
     if(this.mode==='team'&&++this.score[k.team-1]>=30)this.finish(label(k.team),now);
-    if(this.mode==='chaos'&&k.kills>=30)this.finish(k.name,now);
+    if(this.mode==='chaos'&&k.kills>=30)this.finish(k.name,now,k.id);
     if(this.mode==='race'&&weapon===k.kind){
       k.points=this.opt.kinds.indexOf(k.kind)+1;
-      if(k.points===this.opt.kinds.length){this.finish(k.name,now);return}
+      if(k.points===this.opt.kinds.length){this.finish(k.name,now,k.id);return}
       k.next=this.opt.kinds[k.points];
       if(k.hp){
         const ratio=k.hp/k.maxHp;
@@ -86,7 +89,7 @@ export class Match{
       }
     }
   }
-  finish(winner,now){
+  finish(winner,now,winnerId){
     if(this.result)return;
     const players=this.room.players.filter(p=>this.mode!=='survival'||!p.bot);
     const ranked=players.slice().sort((a,b)=>(this.mode==='royale'?Number(a.out)-Number(b.out):0)||b.points-a.points||b.kills-a.kills||b.damage-a.damage||a.deaths-b.deaths);
@@ -94,11 +97,14 @@ export class Match{
     if(!pool.length)pool.push(this.room.mapId);
     const maps=Array.from({length:Math.min(3,pool.length)},()=>pool.splice(rand(pool.length),1)[0]);
     const mvp=ranked.find(p=>p.team&&label(p.team)===winner)||ranked[0];
-    this.result={winner,maps,mvp:mvp?.name||'—',until:now+15000,
+    const winners=players.filter(p=>this.mode==='survival'?['Босс повержен','Все волны пройдены'].includes(winner):
+      teams(this.mode)?label(p.team)===winner:p.id===winnerId).map(p=>p.id);
+    const rankedIds=players.filter(p=>!p.bot&&players.some(q=>!q.bot&&q!==p&&!ally(p,q))).map(p=>p.id);
+    this.result={winner,winners,ranked:rankedIds,stats:players.filter(p=>!p.bot).map(p=>[p.id,p.byTank]),maps,mvp:mvp?.name||'—',until:now+15000,
       rows:ranked.map(p=>[p.name,p.kills,p.deaths,p.damage,Math.floor(['hill','flag','race','duel'].includes(this.mode)?p.points:p.kills),p.team])};
   }
   timeout(now){
-    let winner='Ничья';
+    let winner='Ничья',winnerId;
     if(teams(this.mode)){
       const [a,b]=this.mode==='siege'?this.bases.map(b=>b.hp):this.score;
       if(a!==b)winner=label(a>b?1:2);
@@ -106,9 +112,9 @@ export class Match{
     else{
       const score=p=>['hill','duel','race'].includes(this.mode)?Math.floor(p.points):p.kills;
       const rank=this.room.players.filter(p=>!p.out).sort((a,b)=>score(b)-score(a)||b.damage-a.damage);
-      if(rank.length&&(!rank[1]||score(rank[0])!==score(rank[1])||rank[0].damage!==rank[1].damage))winner=rank[0].name;
+      if(rank.length&&(!rank[1]||score(rank[0])!==score(rank[1])||rank[0].damage!==rank[1].damage)){winner=rank[0].name;winnerId=rank[0].id}
     }
-    this.finish(winner,now);
+    this.finish(winner,now,winnerId);
   }
   tally(){return this.result.maps.map(id=>[...this.votes.values()].filter(v=>v===id).length)}
   restart(now){
@@ -156,9 +162,9 @@ export class Match{
     const room=this.room;
     this.wave++;this.nextWave=0;
     this.regroup(now);
-    const count=Math.min(16,1+this.wave+room.humans);
+    const count=this.opt.hunt?1:Math.min(16,1+this.wave+room.humans);
     for(let i=0;i<count;i++){
-      const boss=this.wave%5===0&&!i;
+      const boss=this.opt.hunt||this.wave%5===0&&!i;
       const p=room.add(boss?'БОСС':'Дрон '+(i+1),boss?(this.opt.kinds.includes(1)?1:this.opt.kinds[0]):choose(this.opt.kinds),now,true);
       if(p&&boss){p.boss=true;this.balance(p,now)}
     }
@@ -194,7 +200,18 @@ export class Match{
       this.waveStart(now);
     }
     const sec=(now-this.start)/1000;
-    this.storm=room.map.theme==='egypt'&&sec%38>=28;
+    this.storm=opt.modifier==='fog'||room.map.theme==='egypt'&&sec%38>=28;
+    if(opt.modifier==='meteor'&&now>=this.nextMeteor){
+      if(this.meteor){
+        const hit=this.meteor;
+        room.events.push(['blast',hit.x,hit.y,105]);
+        for(const p of room.players)if(distance(p,hit)<105)room.hurt(p,env,55,now);
+        this.meteor=null;this.nextMeteor=now+3200;
+      }else{
+        const target=choose(room.players.filter(p=>p.hp));
+        if(target){this.meteor={x:Math.round(target.x),y:Math.round(target.y)};this.nextMeteor=now+1800}
+      }
+    }
     if(mode==='hill'&&Math.floor(sec/45)>this.rotation){
       this.rotation=Math.floor(sec/45);
       const [x,y]=[[.5,.5],[.23,.3],[.76,.72],[.26,.7],[.74,.3]][this.rotation%5];
@@ -222,6 +239,20 @@ export class Match{
       this.nextBonus=now+4500;
     }
     return true;
+  }
+  hitCover(x,y,dx,dy){
+    if(!this.opt.destructible)return;
+    const map=this.room.map;
+    const i=[[Math.sign(dx)*5,0],[0,Math.sign(dy)*5],[0,0]].filter(([a,b])=>x+a>=0&&y+b>=0&&x+a<W&&y+b<H)
+      .map(([a,b])=>cellOf(x+a,y+b)).find(j=>map.cells[j]===2||map.cells[j]===1&&['city','grass','neon'].includes(map.theme));
+    if(i===undefined)return;
+    if(map.small&&(i%COLS<4||i%COLS>18||Math.floor(i/COLS)<3||Math.floor(i/COLS)>11))return;
+    const hp=(this.durability.get(i)??(map.cells[i]===2?3:5))-1;
+    this.durability.set(i,hp);
+    if(hp)return;
+    map.cells[i]=0;this.broken.push(i);
+    Object.assign(map,layout(map.name,map.theme,map.cells,map.heals));
+    const p=center(i);this.room.events.push(['blast',p.x,p.y,45]);
   }
   bridge(b,open,now){
     const {map,players}=this.room;
@@ -267,7 +298,7 @@ export class Match{
     });
     if(mode==='hill'){
       const inside=live.filter(p=>p.hp&&distance(p,this.zone)<=135);
-      if(inside.length===1&&(inside[0].points+=dt)>=150)this.finish(inside[0].name,now);
+      if(inside.length===1&&(inside[0].points+=dt)>=150)this.finish(inside[0].name,now,inside[0].id);
     }
     if(mode==='flag')for(const f of this.flags){
       const home=this.homes[f.team-1];
@@ -298,12 +329,13 @@ export class Match{
     if(mode==='elimination')this.checkLeg(now);
     if(mode==='royale'){
       const alive=live.filter(p=>p.hp);
-      if(alive.length<=1)this.finish(alive[0]?.name||'Ничья',now);
+      if(alive.length<=1)this.finish(alive[0]?.name||'Ничья',now,alive[0]?.id);
     }
     if(mode==='survival'){
       if(!live.some(p=>p.hp&&!p.bot))this.finish('Волна '+this.wave+' · поражение',now);
       else if(!live.some(p=>p.hp&&p.bot)){
-        if(this.wave>=10)this.finish('Все волны пройдены',now);
+        if(this.opt.hunt)this.finish('Босс повержен',now);
+        else if(this.wave>=10)this.finish('Все волны пройдены',now);
         else{
           for(const p of room.players.slice())if(p.bot)room.remove(p);else p.upgrade=true;
           this.nextWave=now+8500;
@@ -325,7 +357,7 @@ export class Match{
   state(now){
     const left=t=>Math.max(0,Math.ceil((t-now)/1000));
     const {mode,room}=this;
-    return {mode,round:this.round,map:room.mapId,score:this.score,opt:this.opt,storm:this.storm,
+    return {broken:this.broken,meteor:this.meteor,mode,round:this.round,map:room.mapId,score:this.score,opt:this.opt,storm:this.storm,
       leg:this.leg,legTime:left(this.legEnd),intermission:left(this.pauseUntil),legWinner:this.legWinner,
       waiting:this.start===null&&['royale','duel','elimination'].includes(mode),prep:left(this.start),time:this.end?left(this.end):0,
       flags:this.flags,homes:this.homes,bases:this.bases.map(({x,y,team,hp})=>({x,y,team,hp})),

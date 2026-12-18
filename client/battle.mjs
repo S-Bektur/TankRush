@@ -1,5 +1,5 @@
 import { Replay } from './replay.mjs';
-import { settings, ULTS, TANKS, MAPS, RESPAWN, W,H,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
+import { layout, settings, ULTS, TANKS, MAPS, RESPAWN, W,H,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
 import { $, tankButtons, tankShortcut, mark, art, sound, save, showTank } from './ui.mjs';
 import { makeGround, oval, rect } from './terrain.mjs';
 import { Tracks } from './tracks.mjs';
@@ -198,6 +198,16 @@ export class Battle {
       this.replay?.stop();this.views.clear();this.bullets.clear();this.fx=[];this.effects=[];
       this.tracks=new Tracks(this.map);this.picking=false;this.release();
     }
+    const broken=state.match.broken||[];
+    if(broken.length>(this.cleared||0)){
+      for(const i of broken)this.map.cells[i]=0;
+      this.cleared=broken.length;
+      Object.assign(this.map,layout(this.map.name,this.map.theme,this.map.cells,this.map.heals));
+      this.ground=makeGround(this.map,this.ground.width/W);
+      this.scene=scenery(this.ground);
+      this.radar.getContext('2d').drawImage(this.ground,0,0,368,240);
+      this.tracks=new Tracks(this.map);
+    }
     this.state=state;
     this.rx=performance.now();
     this.me=state.players.find(p=>p.id===this.info.id);
@@ -231,7 +241,7 @@ export class Battle {
         if(!['race','chaos'].includes(state.match.mode)){save('kind',me.kind);showTank(me.kind)}
       }
     }
-    if(me.hp&&this.replay?.playing)this.replay.stop();
+    if(me.hp&&!state.match.result&&this.replay?.playing)this.replay.stop();
     if(!me.hp){
       if(prior?.hp){
         $('change').resetGroup();
@@ -261,9 +271,9 @@ export class Battle {
     $('hpBar').style.background=ratio<.3?'#ff544a':ratio<.55?'#ffb229':'';
     $('kills').textContent=me.kills;
     $('count').textContent=state.players.length;
+    for(const event of state.events)this.effect(event);
     hud(this);
     if($('modal').open&&!$('scores').hidden)this.scores();
-    for(const event of state.events)this.effect(event);
     this.minimap();
   }
   scores(){
@@ -337,6 +347,7 @@ export class Battle {
         p.kick=1;
         const dx=Math.cos(p.a),dy=Math.sin(p.a);
         const muzzle=barrelLengths[p.kind]*TANKS[p.kind].radius/25;
+        if(p.target.flare)this.burst(p.x+dx*muzzle,p.y+dy*muzzle,12,140,'#70ffff',.26);
         for(let i=0;i<(p.kind===5?1:4);i++){
           const life=.23+.06*i,drift=Math.random()*35-17;
           this.fx.push({x:p.x+dx*muzzle,y:p.y+dy*muzzle,
@@ -367,6 +378,11 @@ export class Battle {
       this.burst(c,d,24,147,'#ff7b24',.54);
       this.burst(c,d,17,210,'#ffe96e',.38);
       sound('out',clamp(1-Math.hypot(this.me.x-c,this.me.y-d)/800,.05,.9));
+      if(b===this.info.id&&this.replay){
+        const score=this.me.kills-(this.prevKills||0)+(this.rx-(this.lastFrag||-5000)<3000?3:0)+(this.state.players.find(v=>v.id===a)?.boss?8:0);
+        this.prevKills=this.me.kills;this.lastFrag=this.rx;
+        this.replay.highlight(score,this.rx);
+      }
       if(b===this.info.id)this.popup(c,d,'+1 очко','#ffda3e');
       const msg=document.createElement('div');
       const sep=document.createElement('b');sep.textContent='×';
@@ -431,6 +447,7 @@ export class Battle {
     c.drawImage(this.ground,0,0,W,H);
     this.tracks.draw(c,now);
     groundFX(c,m,now);
+    if(m.meteor)oval(c,m.meteor.x,m.meteor.y,105,105,'#ff392944','#ffdf55',4+2*Math.sin(now/70));
     for(const [type,x,y,r,delay,left,id] of this.state.fields){
       c.save();
       const friendly=id===me.id,color=friendly?'#75ffbf':'#ff5239';
@@ -525,7 +542,14 @@ export class Battle {
       }
       if(p.target.team)oval(c,p.x,p.y,37,37,'#0000',p.target.team===1?'#32baff':'#ff413c',5);
       if(p.target.boss){c.translate(p.x,p.y);c.scale(1.55,1.55);c.translate(-p.x,-p.y)}
+      if(p.target.skin)c.filter=['none','hue-rotate(155deg) saturate(1.6)','sepia(1) saturate(3)','hue-rotate(260deg) saturate(2)'][p.target.skin];
       tank(c,p,now,p===own);
+      c.filter='none';
+      if(p.target.skin===2){
+        c.save();c.translate(p.x,p.y);c.rotate(p.body);
+        for(let j=-1;j<=1;j++)rect(c,j*11-4,-14,6,28,2,'#583b2080');
+        c.restore();
+      }
       const status=p.target;
       if(status.frozen){
         oval(c,p.x,p.y,36,36,'#74ddff99','#d2fcff',3);

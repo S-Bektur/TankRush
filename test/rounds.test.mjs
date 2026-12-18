@@ -1,3 +1,4 @@
+import {enableAllMaps} from './map-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Arena} from '../server/arena.mjs';
@@ -32,7 +33,8 @@ test('Elimination waits for two teams, late arrivals spectate, ties do not award
   assert.deepEqual(r.match.score,[0,0]);r.tick(104001,.01);
   assert.ok(a.hp&&b.hp&&late.hp);
 });
-test('Survival returns every player to a separate safe home tile with upgraded health on every map',()=>{
+test('Survival returns every player to a separate safe home tile with upgraded health on every map',t=>{
+  enableAllMaps(t);
   for(const [id] of MAPS.entries()){
     const r=new Arena('WAVE',id,false,{mode:'survival'});
     for(let i=0;i<4;i++)r.add('p'+i,i,0);

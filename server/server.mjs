@@ -4,11 +4,12 @@ import { randomInt } from 'node:crypto';
 import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WS from './vendor/node_modules/faye-websocket/lib/faye/websocket.js';
-import { initialSettings, mapIds, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
+import {controlRoom} from './admin.mjs';
+import { mapIds, validTank, MAX_PLAYERS } from '../shared/rules.mjs';
 import { options,MODES } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
 
-const snapshot=JSON.stringify({type:'settings',schema:1,config:initialSettings});
+
 const mime={'.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml'};
@@ -29,6 +30,7 @@ function originAllowed(req) {
 
 export function createGameServer() {
   const rooms=new Map(), peers=new Set();
+  const admin=controlRoom(rooms,peers,send);
   const paths=new Map();
   function publish(dir,root){
     for(const item of readdirSync(dir,{withFileTypes:true})){
@@ -47,6 +49,7 @@ export function createGameServer() {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cache-Control','no-cache');
+    if(req.url.startsWith('/admin')){admin.handle(req,res,req.url.split('?')[0]).catch(e=>{admin.record(e.message);res.destroy()});return}
     if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);res.end();return}
     const path=req.url.split('?')[0];
     if(path==='/health'){
@@ -61,7 +64,7 @@ export function createGameServer() {
       const data=cache.get(url);
       res.writeHead(200,{'Content-Type':mime[extname(url.pathname)],'Content-Length':data.length});
       res.end(req.method==='HEAD'?undefined:data);
-    }catch{res.writeHead(500);res.end('Asset unavailable')}
+    }catch(e){admin.record(e.message);res.writeHead(500);res.end('Asset unavailable')}
   });
 
   function send(c,msg) {
@@ -78,6 +81,7 @@ export function createGameServer() {
   }
   function handle(c,m,now) {
     const error=message=>send(c,{type:'error',message});
+    if(!admin.identify(c,m.device)){send(c,{type:'error',message:'Устройство заблокировано'});return}
     switch(m.type){
       case 'vote':case 'upgrade':
         if(c.room)c.room.match.action(c.player,m,now);
@@ -89,7 +93,7 @@ export function createGameServer() {
         if(c.room)c.room.select(c.player,m.kind,now);
         break;
       case 'settings':
-        if(!c.sentSettings){c.sentSettings=true;send(c,snapshot)}
+        if(!c.sentSettings){c.sentSettings=true;send(c,admin.snapshot())}
         break;
       case 'ping':send(c,{type:'pong'});break;
       case 'list':
@@ -100,6 +104,13 @@ export function createGameServer() {
         }))});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
+      case 'quick':{
+        const found=[...rooms.values()].filter(r=>!r.private&&!r.password&&!r.match.result&&r.humans<r.opt.cap&&
+          r.opt.kinds.includes(m.kind)&&!['royale','elimination','survival'].includes(r.opt.mode)).sort((a,b)=>b.humans-a.humans)[0];
+        if(found)return handle(c,{...m,type:'join',code:found.code},now);
+        if(!MODES.solo)return error('Быстрый бой временно отключён');
+        return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:false,password:''},now);
+      }
       case 'join':
       case 'create':{
         if(c.room)return error('Вы уже в комнате');
@@ -116,6 +127,7 @@ export function createGameServer() {
           do code=makeCode(); while(rooms.has(code));
           try{options(m);room=new Arena(code,m.map,m.private===true,m)}
           catch{return error('Проверьте размер комнаты и число ботов')}
+          room.opt.rewardFactor=admin.factor;
           room.password=m.password||'';
           rooms.set(code,room);
         }else{
@@ -128,7 +140,7 @@ export function createGameServer() {
           if(room.humans>=room.opt.cap)return error('В комнате нет свободных мест');
         }
         const selected=room.opt.kinds.includes(m.kind)?m.kind:room.opt.kinds[0];
-        c.player=room.add(name,selected,now);
+        c.player=room.add(name,selected,now,false,m);
         if(!c.player)return error('В комнате нет свободных мест');
         c.room=room;
         if(m.type==='create')room.addBots(m.bots,now);
@@ -156,7 +168,7 @@ export function createGameServer() {
     const free=()=>{leave(c);peers.delete(c)};
     ws.on('close',free);
     socket.on('close',free);
-    ws.on('error',()=>socket.destroy());
+    ws.on('error',e=>{admin.record(e.message);socket.destroy()});
   });
   const heart=setInterval(()=>{
     for(const c of peers){
@@ -170,7 +182,10 @@ export function createGameServer() {
   const timer=setInterval(()=>{
     const now=performance.now(),dt=Math.min(.04,(now-previous)/1000);
     previous=now;
-    for(const room of rooms.values())room.tick(now,dt);
+    for(const room of rooms.values()){
+      if(!room.match.result)room.opt.rewardFactor=admin.factor;
+      room.tick(now,dt);
+    }
     if(now-sent<45)return;
     sent=now;
     const packets=new Map();

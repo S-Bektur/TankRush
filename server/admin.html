@@ -1,0 +1,22 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tank Rush · Управление</title>
+<style>
+body{max-width:980px;margin:3vh auto;padding:16px;color:#e0ecfa;background:#0a182d;font:16px/1.5 system-ui}
+h1,b{color:#ffd053}section{padding:18px;margin:12px 0;background:#152d49;border-radius:14px}
+input,button,select,textarea{max-width:100%;box-sizing:border-box;color:white;font:inherit;background:#0b1c30;border:1px solid #456689;border-radius:7px;padding:8px;margin:4px}
+button{background:#215e87;cursor:pointer}button:hover{background:#157599}textarea{width:100%;height:42vh;font:14px monospace}
+output{position:sticky;top:0;display:block;background:#122237;color:#ffdb69;padding:8px}pre{white-space:pre-wrap}
+</style>
+<h1>Tank Rush · Управление</h1>
+<form><input type="password" autocomplete="off" placeholder="Ключ доступа" required><button>Подключиться</button></form>
+<output></output>
+<main hidden>
+<section><button id="sync">Обновить сводку</button><strong></strong><div id="rooms"></div><div id="blocks"></div></section>
+<section><h2>Объявление</h2><input id="msg" maxlength="180" placeholder="Текст для всех игроков"><button id="publish">Отправить всем</button>
+<h2>Событие</h2><p id="active"></p><input id="title" placeholder="Название"><select id="factor"><option value="2">Монеты ×2</option><option value="3">Монеты ×3</option></select>
+<select id="minutes"><option value="15">15 минут</option><option value="60">1 час</option><option value="1440">Сутки</option><option value="0">Завершить</option></select><button id="event">Применить</button></section>
+<section><h2>Баланс, карты и режимы</h2><p>Применение доступно без открытых комнат. Настройки, события и блокировки действуют до перезапуска сервера. Скачайте JSON для постоянного обновления shared/settings.json.</p>
+<div id="switches"></div><textarea spellcheck="false"></textarea>
+<button id="save">Проверить и применить</button><button id="export">Скачать JSON</button></section>
+<section><h2>Ошибки приложения</h2><pre></pre></section></main>
+<script src="/admin.js"></script></html>

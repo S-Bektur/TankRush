@@ -1,6 +1,7 @@
 import { roster, mapIds, settings, TANKS, MAPS, MAX_PLAYERS, validTank, clamp } from '../shared/rules.mjs';
 import { $, tick, tankButtons, tankShortcut, mark, showTank, toast, sound, get, save } from './ui.mjs';
 import { makeGround } from './terrain.mjs';
+import {career} from './career.mjs';
 import { Battle } from './battle.mjs';
 
 import {applySettings,allowedClasses,respawnTimes,MODES,FEATURES,limits,teams} from '../shared/modes.mjs';
@@ -10,6 +11,8 @@ if(!mapIds.includes(map))map=mapIds[0];
 let synced=false,settingsTimer;
 let socket,battle,dialog='',listTimer,waiting=false,retry=1;
 const modal=$('modal');
+const device=get('device','')||globalThis.crypto?.randomUUID?.()||'';
+save('device',device);
 const randomName=()=>['Пилот','Барс','Турбо','Тулпар','Комета','Беркут','Ракета','Буран'][Math.floor(Math.random()*8)]+'_'+Math.floor(100+Math.random()*900);
 $('nick').value=get('nick','')||randomName();
 $('shuffle').onclick=()=>{$('nick').value=randomName();sound('pick')};
@@ -102,6 +105,7 @@ function classSettings(mode){
 function modeChanged(){
   const mode=$('mode').value,[min,max]=limits(mode);
   $('goal').textContent=MODES[mode][1];
+  $('huntLabel').hidden=mode!=='survival';
   classSettings(mode);
   $('cap').replaceChildren();
   for(let i=min;i<=max;i+=teams(mode)?2:1)$('cap').add(new Option(teams(mode)?i/2+' × '+i/2:String(i),i));
@@ -115,6 +119,7 @@ $('cap').onchange=()=>changeBots(teams($('mode').value)||$('mode').value==='roya
 $('randomMap').onclick=()=>chooseMap(-1);
 modeChanged();
 function fail(message){
+  $('career').disabled=false;
   waiting=false;
   if(!modal.open) return toast(message);
   $('error').hidden=false;
@@ -146,6 +151,7 @@ function home(){
 function start(m){
   closeDialog();
   waiting=false;
+  $('career').disabled=false;
   $('menu').hidden=true;
   $('game').hidden=false;
   history.replaceState(null,'',location.pathname+'?room='+m.code);
@@ -221,13 +227,14 @@ function connect(){
   socket.onopen=()=>{
     setConnected('off','Синхронизация');
     settingsTimer=setTimeout(()=>socket.close(),8000);
-    socket.send(JSON.stringify({type:'settings'}));
+    socket.send(JSON.stringify({type:'settings',device}));
   };
   socket.onmessage=e=>{
     const m=JSON.parse(e.data);
     switch(m.type){
-      case 'settings':if(!synced&&!battle)acceptSettings(m);break;
-      case 'joined':start(m);break;
+      case 'notice':toast(m.message);break;
+      case 'settings':if(!battle)acceptSettings(m);break;
+      case 'joined':if($('hq').open)$('hq').close();start(m);break;
       case 'state':
         if(battle&&battle.round!==m.match.round)start({...battle.info,map:m.match.map,round:m.match.round});
         battle?.update(m);break;
@@ -239,6 +246,7 @@ function connect(){
   socket.onclose=()=>{
     clearTimeout(settingsTimer);synced=false;
     setConnected('off','Нет связи');
+    $('career').disabled=false;
     waiting=false;
     if(battle){home();toast('Связь с сервером прервалась. Подключаемся снова…')}
     if(dialog==='join')fail('Нет связи с игровым сервером');
@@ -251,7 +259,8 @@ function enter(data){
   if(!name){closeDialog();$('nick').focus();return toast('Введите ник из букв или цифр')}
   $('nick').value=name;
   save('nick',name);
-  waiting=send({kind,...data,name});
+  waiting=send({kind,...data,name,device,...career.loadout()});
+  $('career').disabled=waiting;
   if(!waiting)fail('Нет связи с сервером. Повторите через несколько секунд.');
 }
 function closeDialog(){
@@ -305,11 +314,12 @@ modal.addEventListener('click',e=>{
   const b=modal.getBoundingClientRect();
   if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeDialog();
 });
+$('quick').onclick=()=>enter({type:'quick'});
 $('create').onsubmit=e=>{
   e.preventDefault();
   const settings=Object.fromEntries(['cap','level','minutes','respawn'].map(k=>[k,Number($(k).value)]));
   enter({type:'create',classes:chosenClasses(),kind:Number($('firstTank').value),map:map<0?mapIds[Math.floor(Math.random()*mapIds.length)]:map,bots,...settings,mode:$('mode').value,
-    ults:$('ults').checked,heals:$('heals').checked,password:$('password').value,private:$('private').checked});
+    modifier:$('modifier').value,destructible:$('destructible').checked,hunt:$('hunt').checked,ults:$('ults').checked,heals:$('heals').checked,password:$('password').value,private:$('private').checked});
 };
 $('joinCode').oninput=()=>{$('joinCode').value=$('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};
 $('join').onsubmit=e=>{
@@ -336,7 +346,7 @@ $('options').onclick=()=>openDialog('pause','Меню игры');
 $('leave').onclick=()=>{send({type:'leave'});home()};
 let holdingTab=false;
 window.addEventListener('keydown',e=>{
-  if(e.repeat)return;
+  if(e.repeat||$('hq').open)return;
   if(e.code==='Tab'&&battle&&!modal.open){
     e.preventDefault();holdingTab=true;$('rank').click();return;
   }

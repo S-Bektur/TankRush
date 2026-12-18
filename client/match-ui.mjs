@@ -1,3 +1,4 @@
+import {career} from './career.mjs';
 import { MODES,teams } from '../shared/modes.mjs';
 import {W,H,MAPS,TANKS} from '../shared/rules.mjs';
 import { $, sound } from './ui.mjs';
@@ -33,6 +34,9 @@ function panel(b,m){
       }
       root.querySelector('.standing').append(grid);
       a.maps.forEach(map=>button(choices,'',()=>{b.vote=map;b.send({type:'vote',map});sound('pick')}));
+      const award=career.finish(b.me,m);
+      root.querySelector('p').textContent+=' · '+award;
+      if(b.replay?.best)button(root,'▶ Лучший момент',()=>b.replay.playBest());
       sound('up');
     }else{
       root.querySelector('h2').textContent='Волна '+m.wave+' пройдена';
@@ -77,7 +81,11 @@ export function hud(b){
   if(mode==='hill')status=p.points+' / 150 · лидер '+Math.max(...players.map(q=>q.points));
   if(mode==='chaos')status=p.kills+' / 30';
   if(mode==='solo')status='Уничтожения · '+p.kills;
-  if(m.storm)status+=' · Буря';
+  if(m.opt.hunt){title='Охота на босса';status='Броня босса · '+(players.find(q=>q.boss)?.hp||0)}
+  if(m.opt.modifier==='fog')status+=' · Туман';
+  else if(m.storm)status+=' · Буря';
+  if(m.opt.modifier==='moon')status+=' · Низкая гравитация';
+  if(m.opt.modifier==='meteor')status+=' · Метеориты';
   if(m.time)title+=' · '+clock(m.time);
   if(m.prep)status='Старт через '+m.prep+' с · '+players.length+'/'+m.opt.cap;
   if(m.waiting)status='Ждём соперника · '+b.info.code;
@@ -199,7 +207,7 @@ export function weather(c,m,p,now){
   }
   if(!m.storm&&theme!=='neon')return;
   const g=c.createRadialGradient(p.x,p.y,55,p.x,p.y,m.storm?365:320);
-  const col=m.storm?'#f8bf63':'#030826';
+  const col=m.opt.modifier==='fog'?'#abbcca':m.storm?'#f8bf63':'#030826';
   g.addColorStop(0,col+'00');g.addColorStop(1,col+(m.storm?'cf':'bc'));
   c.fillStyle=g;c.fillRect(-200,-200,W+400,H+400);
   if(!m.storm&&p.hp){
@@ -208,6 +216,7 @@ export function weather(c,m,p,now){
     beam.addColorStop(0,'#fff8bb75');beam.addColorStop(1,'#fffaad00');
     shape(c,[16,-10,510,-300,510,300,16,10],beam);c.restore();
   }
+  if(m.opt.modifier==='fog')return;
   for(let i=0;i<240;i++){
     const x=(i*797+now*(m.storm?.6:.08))%W,y=(i*241+now*(m.storm?.04:.65))%H;
     line(c,x,y,x+(m.storm?32:4),y+(m.storm?1:17),2,m.storm?'#ffe3a557':'#8ebbff55');

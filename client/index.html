@@ -46,7 +46,8 @@
           <input id="nick" type="text" maxlength="16" placeholder="Ваш ник" aria-label="Ваш ник" spellcheck="false" autocomplete="nickname">
           <button id="shuffle" aria-label="Случайный ник" title="Случайный ник" data-icon="dice"></button>
         </div>
-        <button class="action primary" id="createRoom"><span data-icon="plus"></span>Создать комнату</button>
+        <div class="launch"><button id="quick">▶ Быстрый бой</button><button id="career">★ Штаб</button></div>
+        <button class="action primary" id="createRoom" ><span data-icon="plus"></span>Создать комнату</button>
         <button class="action secondary" id="joinRoom"><span data-icon="login"></span>Войти в комнату</button>
       </section>
     </div>
@@ -114,6 +115,11 @@
       <label>Время<select id="minutes"><option value="0">Без лимита</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="15">15 минут</option></select></label>
       <label>Возрождение<select id="respawn"><option value="3">3 сек.</option><option value="5" selected>5 сек.</option><option value="10">10 сек.</option></select></label>
       </div>
+      <div class="rulesRow">
+        <label>Условия <select id="modifier"><option value="normal">Обычные</option><option value="fog">Туман</option><option value="meteor">Метеориты</option><option value="moon">Низкая гравитация</option></select></label>
+        <label><input type="checkbox" id="destructible" checked> Разрушаемые укрытия</label>
+        <label id="huntLabel" hidden><input type="checkbox" id="hunt"> Охота на босса</label>
+      </div>
       <div class="row botRow"><label for="bots">Боты</label><div class="stepper"><button type="button" id="minus" aria-label="Убрать бота" data-icon="minus"></button><output id="bots">3</output><button type="button" id="plus" aria-label="Добавить бота" data-icon="plus"></button></div></div>
       <div class="extras"><label><input type="checkbox" id="ults" checked> Ульты</label><label><input type="checkbox" id="heals" checked> Аптечки</label>
       <input type="password" id="password" maxlength="32" aria-label="Пароль новой комнаты" placeholder="Пароль по желанию" autocomplete="new-password"></div>
@@ -142,7 +148,10 @@
         <div class="row"><span>Счёт &nbsp; / &nbsp; Меню</span><b>Tab &nbsp; / &nbsp; Esc</b></div>
       </div>
       <p>Удерживайте направление, чтобы разогнаться. Отпустите управление, чтобы затормозить. На телефоне ведите пальцем по левой половине экрана для движения, по правой — для прицеливания и стрельбы.</p>
-      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони. Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, =, Backspace, [ и ]. Для «Медика» и «Бастиона» также доступны клавиши обратной косой черты и точки с запятой в английской раскладке.</p>
+      <p>Цель матча зависит от режима. Аптечка возвращает до 45 единиц брони (с Эмиром до 60). Если режим разрешает смену танка, выберите его во время возрождения. Нажмите на карточку или одну из клавиш 1–9, 0, −, =, Backspace, [ и ]. Для «Медика» и «Бастиона» также доступны клавиши обратной косой черты и точки с запятой в английской раскладке.</p>
+      <p>В «Штабе» выберите командира и окраску до начала боя. Опыт и монеты начисляются на экране итогов. У бесконечных боёв без цели такого экрана нет.</p>
+      <p>Для охоты на босса выберите «Выживание» и включите «Охота на босса». Красный круг предупреждает о метеорите. При низкой гравитации танк дольше разгоняется и тормозит. В тумане враги вдали скрыты.</p>
+      <p>В режиме с разрушением стреляйте в ящики и ограждения три раза, в деревья и городские здания — пять раз. Повтор вашего лучшего уничтожения доступен в итогах, если включена запись.</p>
       <p>После гибели можно посмотреть повтор последних трёх секунд. Чтобы сразу выбрать танк, нажмите «Пропустить» или пробел.</p>
       <p>«Шершень» выпускает три снаряда по 14 урона за одно нажатие. Ведите прицел за целью до конца очереди.</p>
       <p>«Вулкан» выпускает веером три огненных снаряда по 30 урона. Урон за весь залп достигает 90, если все три попадают в одну цель.</p>
@@ -160,7 +169,8 @@
     </section>
     <div id="error" role="alert" hidden></div>
   </dialog>
-  <div id="toast" role="status" hidden></div>
+  <dialog id="hq" class="panel" aria-label="Штаб"></dialog>
+  <div id="toast"  role="status" hidden></div>
   <script type="module" src="main.mjs"></script>
 </body>
 </html>

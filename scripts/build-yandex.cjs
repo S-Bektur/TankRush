@@ -23,9 +23,9 @@ s=s.replace(/^\s*history.replaceState.*$/gm,'').replaceAll('location.href','batt
 .replace("$('pauseText').textContent='Комната '","$('pauseText').textContent=practice?'Тренировка приостановлена.':'Комната '")
 .replace('modal.close();','modal.close();syncGame();').replace('modal.showModal();','modal.showModal();syncGame();');
 s+=
-"\nfunction syncGame(){window.platformPaused=paused||document.hidden;if(window.platformPaused)battle?.release();platformMute(window.platformPaused);const run=!!battle&&!modal.open&&!window.platformPaused;if(ysdk&&playing!==run){playing=run;ysdk.features.GameplayAPI?.[run?'start':'stop']()}}\n"+
+"\nfunction syncGame(){window.platformPaused=paused||window.adPlaying||document.hidden;if(window.platformPaused)battle?.release();platformMute(window.platformPaused);const run=!!battle&&!modal.open&&!window.platformPaused;if(ysdk&&playing!==run){playing=run;ysdk.features.GameplayAPI?.[run?'start':'stop']()}}\n"+
 "document.addEventListener('visibilitychange',syncGame);document.addEventListener('contextmenu',e=>{if(!e.target.closest('input'))e.preventDefault()});syncGame();\n"+
-"window.YaGames?.init().then(api=>{ysdk=api;document.documentElement.lang=['ru'].find(lang=>lang===api.environment.i18n.lang)||'ru';api.on('game_api_pause',()=>{paused=true;syncGame()});api.on('game_api_resume',()=>{paused=false;syncGame()});requestAnimationFrame(()=>{api.features.LoadingAPI.ready();syncGame()})}).catch(console.warn);\n";
+"window.YaGames?.init().then(api=>{ysdk=api;career.platform(api,on=>{window.adPlaying=on;syncGame()});document.documentElement.lang=['ru'].find(lang=>lang===api.environment.i18n.lang)||'ru';api.on('game_api_pause',()=>{paused=true;syncGame()});api.on('game_api_resume',()=>{paused=false;syncGame()});requestAnimationFrame(()=>{api.features.LoadingAPI.ready();syncGame()})}).catch(console.warn);\n";
 }
 put(n.replace('.mjs','.js'),s)}
 for(const f of ['shared/rules','shared/modes','server/arena','server/weapons','server/match'])put(f+'.js',read(f+'.mjs').replace(/^import config .*$/m,()=> 'const config='+JSON.stringify(JSON.parse(read('shared/settings.json')))+';'));

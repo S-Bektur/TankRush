@@ -22,8 +22,8 @@ export class Tracks {
     q.tread=(q.tread+len/scale)%6.62;
     if(step>len)return;
     let b=this.batches.at(-1);
-    if(!b||now-b.time>=batchMs){
-      b={time:now,soil:new Path2D(),links:new Path2D()};
+    if(!b||b.trail!==q.target?.trail||now-b.time>=batchMs){
+      b={trail:q.target?.trail,time:now,soil:new Path2D(),links:new Path2D()};
       this.batches.push(b);
     }
     const ux=dx/len,uy=dy/len;
@@ -52,6 +52,7 @@ export class Tracks {
     c.clip(this.ground);
     c.fillStyle=this.colors.ink;
     for(const b of this.batches){
+      c.fillStyle=b.trail?'#2fffe7':this.colors.ink;
       const age=(now-b.time)/lifetime;
       const fade=1-age*age*(3-2*age);
       c.globalAlpha=.13*fade;

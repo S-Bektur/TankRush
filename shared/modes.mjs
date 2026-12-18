@@ -54,7 +54,8 @@ export function options(m={}){
   if(!Number.isInteger(cap)||cap<lo||cap>hi||teams(mode)&&cap%2)throw Error('Некорректный размер комнаты');
   const bots=m.bots??0;
   if(!Number.isInteger(bots)||bots<0||bots>=cap||mode==='survival'&&bots)throw Error('Проверьте число ботов');
-  return {mode,classes,kinds,cap,bots,minutes:[0,3,5,10,15].includes(m.minutes)?m.minutes:0,
+  const modifier=['fog','meteor','moon'].includes(m.modifier)?m.modifier:'normal';
+  return {mode,classes,kinds,cap,bots,modifier,hunt:mode==='survival'&&m.hunt===true,destructible:m.destructible===true,minutes:[0,3,5,10,15].includes(m.minutes)?m.minutes:0,
     respawn:(respawnTimes.includes(m.respawn)?m.respawn:settings.respawn)*1000,
     heals:settings.heals&&m.heals!==false,ults:settings.ults&&m.ults!==false,level:[0,1,2].includes(m.level)?m.level:1};
 }

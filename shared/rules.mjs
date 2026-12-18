@@ -286,7 +286,7 @@ export function move(map, player, x, y, dt, others, boosted=false, slowed=false)
   }
   const before=player.driveSpeed;
   if(!before&&!target)return;
-  const rate=speed/(target>before?accelTime/(turbo?boost.accel:1):brakeTime);
+  const rate=speed*(player.moon?.42:1)/(target>before?accelTime/(turbo?boost.accel:1):brakeTime);
   const ramp=Math.min(dt,Math.abs(target-before)/rate);
   player.driveSpeed=before+clamp(target-before,-rate*dt,rate*dt);
   // Integrate the ramp, including a possible stop partway through the tick.

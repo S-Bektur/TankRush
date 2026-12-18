@@ -9,7 +9,7 @@ const assets=s=>s.replace(/art\/(icon\.svg|logo\.svg|canyon\.webp|0\.webp)/g,lin
 const inline=(s)=>'data:text/javascript;base64,'+Buffer.from(s,'utf8').toString('base64');
 const imports={};
 for(const file of ['shared/rules.mjs','shared/modes.mjs','server/match.mjs','client/match-ui.mjs','server/arena.mjs','server/weapons.mjs','client/terrain.mjs','client/sprites.mjs',
-    'client/tracks.mjs','client/replay.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
+    'client/career.mjs','client/tracks.mjs','client/replay.mjs','client/battle.mjs','client/ui.mjs','scripts/practice-client.mjs','client/main.mjs']){
   let source=read(file);
   if(file==='shared/rules.mjs'){
     source=source.replace(/^import config from .*$/m,()=> 'const config='+JSON.stringify(JSON.parse(read('shared/settings.json')))+';');
@@ -20,11 +20,12 @@ for(const file of ['shared/rules.mjs','shared/modes.mjs','server/match.mjs','cli
       'const images='+JSON.stringify(sprites)+';\nexport const art=i=>images[i];');
   }
   if(file==='client/main.mjs'){
+    source=source.replace("$('quick').onclick=()=>enter({type:'quick'});","$('quick').hidden=true;");
     source="import { Practice } from '../scripts/practice-client.mjs';\n"+source
       .replace(/  const configured=[\s\S]*?  socket=new WebSocket\(url\);/,'  socket=new Practice();')
       .replace(/history\.replaceState\([^\n]+/g,'')
       .replace(/^\$\('joinRoom'\).onclick=.*$/m,
-        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?mapIds[0]:map,classes:chosenClasses(),mode:$('mode').value,bots:$('mode').value==='survival'?0:$('mode').value==='duel'?1:3});")
+        "$('joinRoom').onclick=()=>enter({type:'create',map:map<0?mapIds[0]:map,mode:'solo',bots:7,cap:8,minutes:3,destructible:true});")
       .replace(/const invite=new URLSearchParams[\s\S]+$/,'')
       .replace('Комната \'+battle.info.code+\' · Бой','Тренировка · Бой');
     if(source.includes('new WebSocket')||!source.includes('new Practice()'))throw Error('Practice entry point missing');

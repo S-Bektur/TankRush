@@ -37,7 +37,7 @@ export function oval(c,x,y,rx,ry,color,outline='',width=2){
 }
 const cache=new Map();
 export function makeGround(map,scale=1){
-  const key=scale+':'+map.theme+(map.small?'D':'');
+  const key=scale+':'+map.theme+':'+map.cells.join('');
   if(cache.has(key))return cache.get(key);
   const canvas=document.createElement('canvas');
   canvas.width=W*scale;canvas.height=H*scale;
@@ -343,6 +343,21 @@ export function makeGround(map,scale=1){
   function landmark(v,x,y){
     const bronze=ramp(0,0,50,72,'#fffbad','#efb845','#a55723','#e28d31');
     const panel=ramp(0,0,25,60,pal.rim,pal.top,pal.side);
+    if(theme==='sand'&&v===2&&x%2===0){
+      // Reinforced wooden barricade on a destructible tile.
+      rect(c,3,3,74,74,6,'#653e25','#3c261f',3);
+      for(let k=0;k<6;k++){
+        const u=6+11.6*k;
+        rect(c,u,5,10,69,2,k%2?'#c38041':'#e39d52');
+        line(c,u+2,10,u+2,70,1,'#ffd389');
+      }
+      for(const y of [14,60]){
+        rect(c,2,y,76,8,2,'#6d5143','#3c261f',2);
+        for(const j of [9,39,69])oval(c,j,y+4,2,2,'#e8cd97');
+      }
+      line(c,9,57,70,25,8,'#6d4226');line(c,9,55,70,23,4,'#f1bb6a');
+      return;
+    }
     if(theme==='factory'&&v===2){
       rect(c,2,2,76,76,5,pal.side,pal.ink,3);
       for(const a of [18,40,62]){

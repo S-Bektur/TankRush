@@ -1,11 +1,13 @@
+import {enableAllMaps} from './map-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { MAPS,TANKS,ULTS,MAX_PLAYERS,RESPAWN,SHIELD,center,cellOf,distance,touches,turnTurret } from '../shared/rules.mjs';
+import { MAPS,mapIds,TANKS,ULTS,MAX_PLAYERS,RESPAWN,SHIELD,center,cellOf,distance,touches,turnTurret } from '../shared/rules.mjs';
 import { Arena, forViewer } from '../server/arena.mjs';
 import { createGameServer } from '../server/server.mjs';
 
-for(const [index,map] of MAPS.entries())test(map.name+' has no sealed spawns or unreachable pickups',()=>{
+for(const [index,map] of MAPS.entries())test(map.name+' has no sealed spawns or unreachable pickups',t=>{
+  enableAllMaps(t);
   const reached=new Set([map.open[0]]);
   for(const i of reached)for(const j of map.exits[i])reached.add(j);
   assert.equal(reached.size,map.open.length);
@@ -729,14 +731,15 @@ test('Twenty WebSocket players replace nineteen bots and receive the same arena'
   const all=await Promise.all(Array.from({length:21},()=>client(ws)));
   t.after(()=>all.forEach(c=>c.close()));
   const [host,...guests]=all;
-  host.send({type:'create',name:'Host',kind:2,mode:'solo',cap:20,bots:19,map:9});
+  const map=mapIds.at(-1);
+  host.send({type:'create',name:'Host',kind:2,mode:'solo',cap:20,bots:19,map});
   const {code}=await host.next('joined');
   for(const [i,c] of guests.entries()){
     c.send({type:'join',name:'Guest'+i,kind:i%TANKS.length,code});
     if(i<19)await c.next('joined');else await c.next('error');
   }
   const snapshots=await Promise.all(all.slice(0,20).map(c=>c.next('state',s=>s.players.length===20&&s.players.every(q=>!q.bot))));
-  assert.ok(snapshots.every(s=>s.match.map===9&&s.match.opt.cap===20&&s.match.round===1));
+  assert.ok(snapshots.every(s=>s.match.map===map&&s.match.opt.cap===20&&s.match.round===1));
 });
 
 test('Vortex fires two parallel rounds and Cyclone diverts incoming missiles for six seconds',()=>{

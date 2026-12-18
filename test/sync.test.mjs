@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createGameServer} from '../server/server.mjs';
 import {initialSettings,TANKS,ULTS,roster,mapIds,MAPS} from '../shared/rules.mjs';
-import {MODES,applySettings} from '../shared/modes.mjs';
+import {MODES,applySettings,arenaMap} from '../shared/modes.mjs';
 
 test('WebSocket returns the server snapshot and ignores client overrides',async t=>{
   const game=createGameServer();
@@ -32,6 +32,7 @@ test('live balance refresh is atomic and reversible',t=>{
   assert.equal(TANKS[0].speed,231);
   assert.equal(ULTS[0].ms,9000);
   assert(!roster.includes(1)&&!mapIds.includes(0)&&!MODES.team);
+  assert.throws(()=>arenaMap(0,'solo'),/Карта отключена/);
   c.Танки.Шторм.Скорость=240;
   c['Классы по режимам'][MODES.solo[0]]=[];
   assert.throws(()=>applySettings(c));

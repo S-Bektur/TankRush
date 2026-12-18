@@ -1,6 +1,6 @@
 {
   "name": "tank-rush-arena",
-  "version": "2.6.0",
+  "version": "3.0.0-beta.1",
   "private": true,
   "description": "2D multiplayer arcade game with an authoritative Node.js server",
   "engines": { "node": ">=22.14" },

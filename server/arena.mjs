@@ -107,7 +107,7 @@ export class Arena {
   addBots(count,now){
     for(let i=0;i<count;i++) this.add(botNames[i]||'Бот '+(i+1),this.opt.kinds[(i+1)%this.opt.kinds.length],now,true);
   }
-  add(name,kind,now,bot=false){
+  add(name,kind,now,bot=false,loadout={}){
     if(!this.opt.kinds.includes(kind))return null;
     if(this.opt.mode==='survival'&&!bot&&this.humans>=this.opt.cap)return null;
     let slotTeam;
@@ -117,7 +117,9 @@ export class Arena {
       slotTeam=extra.team;
       this.remove(extra);
     }
-    const player={id:this.nextId++,name,kind,fast:this.opt.mode==='chaos',choice:kind,next:kind,kills:0,deaths:0,energy:0,bot};
+    const player={commander:[1,2,3].includes(loadout.commander)?loadout.commander:0,
+      skin:[1,2,3].includes(loadout.skin)?loadout.skin:0,trail:loadout.trail===true,flare:loadout.flare===true,
+      id:this.nextId++,name,kind,fast:this.opt.mode==='chaos',choice:kind,next:kind,kills:0,deaths:0,energy:0,bot};
     this.players.push(player);
     this.match.assign(player,now);
     if(this.opt.mode==='elimination'&&slotTeam)player.team=slotTeam;
@@ -223,6 +225,7 @@ export class Arena {
     const bonus=owner.boost?.power||0;
     damage=Math.round(damage*(1+.18*bonus)*(owner.boss?1.35:1));
     if(p.base){
+      if(owner.byTank)(owner.byTank[weapon]??=[0,0,0])[2]+=Math.min(p.hp,damage);
       owner.damage+=Math.min(p.hp,damage);p.hp=Math.max(0,p.hp-damage);
       this.events.push(['hit',x,y,damage,p.id,owner.id]);return;
     }
@@ -232,12 +235,14 @@ export class Arena {
     if(!amount)return;
     p.hp-=amount;
     owner.damage=(owner.damage||0)+amount;
+    if(owner.byTank)(owner.byTank[weapon]??=[0,0,0])[2]+=amount;
     if(owner.id&&!owner.base)gain(owner,amount*.2);
     gain(p,amount*.1);
     this.events.push(['hit',x,y,amount,p.id,owner.id]);
     if(!p.hp){
       p.streak=p.combo=0;p.lastKill=null;
       if(owner.id&&!owner.base&&owner!==p){
+        if(owner.byTank)(owner.byTank[weapon]??=[0,0,0])[0]++;
         owner.kills++;gain(owner,15);
         if(settings.streaks&&owner.hp>0){
           owner.combo=owner.lastKill!==null&&now-owner.lastKill<=settings.comboMs?owner.combo+1:1;
@@ -248,7 +253,7 @@ export class Arena {
         }
       }
       if(p.bot&&this.opt.mode!=='race')p.next=this.opt.kinds[rand(this.opt.kinds.length)];
-      p.deaths++;p.deadUntil=now+this.opt.respawn;
+      (p.byTank[p.kind]??=[0,0,0])[1]++;p.deaths++;p.deadUntil=now+this.opt.respawn;
       this.match.kill(p,owner,now,weapon);
       p.energy/=2;p.activeUntil=0;p.rockets=0;
       p.input=idle();p.tap=p.request=false;
@@ -261,7 +266,7 @@ export class Arena {
     const spec=TANKS[p.kind],co=Math.cos(p.a),si=Math.sin(p.a);
     p.shield=0;
     if(!p.remaining){
-      p.reload=now+spec.reload/(u?.rate??1)*(p.bot?[1.85,1.32,1][this.opt.level]:1)*(this.opt.mode==='chaos'?.5:1);
+      p.reload=now+spec.reload*(p.commander===2?.95:1)/(u?.rate??1)*(p.bot?[1.85,1.32,1][this.opt.level]:1)*(this.opt.mode==='chaos'?.5:1);
       p.remaining=spec.burst;
       p.nextShot=now;
     }
@@ -298,6 +303,7 @@ export class Arena {
       b.y+=b.vy*dt/sub;
       const x=round(b.x),y=round(b.y);
       if(touches(this.map,b.x,b.y,5,true)){
+        this.match.hitCover(b.x,b.y,b.vx,b.vy);
         if(b.bounces>0){
           const bx=touches(this.map,b.x,oy,5,true),by=touches(this.map,ox,b.y,5,true);
           if(bx||!by)b.vx*=-1;
@@ -360,7 +366,7 @@ export class Arena {
           }
         }
       }
-      p.haste=this.aura(p,19,now)?ULTS[19].speed:0;
+      p.moon=this.opt.modifier==="moon";p.haste=this.aura(p,19,now)?ULTS[19].speed:0;
       p.slowFactor=p.quakeUntil>now?1-ULTS[16].slow/100:.7;
       move(this.map,p,x,y,dt,this.players,active,p.slow>now);
       while(p.rockets&&now>=p.launch){
@@ -379,7 +385,7 @@ export class Arena {
       const max=p.maxHp;
       if(this.opt.heals&&p.hp<max) this.map.heals.forEach((h,i)=>{
         if(this.healAt[i]<=now && distance(h,p)<TANKS[p.kind].radius+12){
-          const heal=Math.min(45,max-p.hp);
+          const heal=Math.min(p.commander===3?60:45,max-p.hp);
           p.hp+=heal;gain(p,5);
           this.healAt[i]=now+12500;
           this.events.push(['heal',p.id,heal,round(p.x),round(p.y)]);
@@ -406,7 +412,7 @@ export class Arena {
     const state={type:'state',match:this.match.state(now),t:round(now),heals:this.healAt.map(t=>this.opt.heals&&t<=now),
       players:this.players.map(p=>({id:p.id,kind:p.kind,next:p.next,name:p.name,bot:p.bot,
         x:round(p.x),y:round(p.y),a:+p.a.toFixed(3),body:+p.body.toFixed(3),
-        team:p.team,damage:p.damage,points:Math.floor(p.points),boss:p.boss,upgrade:p.upgrade,out:p.out,maxHp:p.maxHp,boost:p.boost,
+        skin:p.skin,trail:p.trail,flare:p.flare,team:p.team,damage:p.damage,points:Math.floor(p.points),boss:p.boss,upgrade:p.upgrade,out:p.out,maxHp:p.maxHp,boost:p.boost,
         frozen:left(p.frozen),slow:left(p.slow),poison:!!p.venom,energy:this.opt.ults?Math.floor(p.energy):0,active:left(p.activeUntil),hp:p.hp,kills:p.kills,deaths:p.deaths,shield:left(p.shield),wait:left(p.deadUntil),reload:left(p.reload)})),
       fields:this.fields.map(f=>[f.type,round(f.x),round(f.y),f.radius,left(f.at),left(f.until),f.owner.id]),
       zones:this.zones.map(z=>[z.x,z.y,left(z.until)]),
