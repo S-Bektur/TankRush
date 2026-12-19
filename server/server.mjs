@@ -9,6 +9,7 @@ import { MAPS,initialSettings,validTank,MAX_PLAYERS } from '../shared/rules.mjs'
 import { options,MODES,applySettings,mapsForMode } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
 import {openRooms,quickRoom,roomUnavailable} from './lobby.mjs';
+import {makeStage,stagePacket,chooseTeam,armStage,leaveStage,launchStage,stageSeconds} from './staging.mjs';
 import atlasConfig from '../shared/settings-atlas.json' with {type:'json'};
 
 
@@ -83,34 +84,52 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
     if(c.socket.writableLength>512*1024){c.socket.destroy();return}
     c.ws.send(typeof msg==='string'?msg:JSON.stringify(msg));
   }
+  function entered(c){
+    const r=c.room,p=c.player;
+    send(c,{type:'joined',kinds:r.opt.kinds,selected:p.kind,mode:r.opt.mode,map:r.mapId,code:r.code,id:p.id});
+  }
+  function publishStage(room,now){
+    for(const peer of peers)if(peer.room===room&&peer.player)send(peer,stagePacket(room,peer.player,now));
+  }
   function leave(c){
-    if(c.room) {
-      c.room.remove(c.player);
-      if(!c.room.humans)rooms.delete(c.room.code);
-    }
+    const room=c.room,player=c.player;
     c.room=c.player=null;
+    if(!room)return;
+    room.remove(player);
+    if(!room.humans)rooms.delete(room.code);
+    else if(room.preGame){leaveStage(room);publishStage(room,performance.now())}
   }
   function handle(c,m,now) {
     const error=message=>send(c,{type:'error',message});
     if(!admin.identify(c,m.device)){send(c,{type:'error',message:'Устройство заблокировано'});return}
     switch(m.type){
       case 'vote':case 'upgrade':
-        if(c.room)c.room.match.action(c.player,m,now);
+        if(c.room&&!c.room.preGame)c.room.match.action(c.player,m,now);
         break;
       case 'input':
-        if(c.room)c.room.control(c.player,m,now);
+        if(c.room&&!c.room.preGame)c.room.control(c.player,m,now);
         break;
       case 'select':
-        if(c.room)c.room.select(c.player,m.kind,now);
+        if(c.room&&!c.room.preGame)c.room.select(c.player,m.kind,now);
         break;
       case 'settings':
-        if(!c.sentSettings){c.sentSettings=true;send(c,admin.snapshot(c))}
+        if(!c.sentSettings){c.staging=c.catalog==='atlas'&&m.roomsV2===1;c.sentSettings=true;send(c,admin.snapshot(c))}
         break;
+      case 'preMatchTeam':{
+        const problem=chooseTeam(c.room,c.player,m.team);
+        if(problem)return error(problem);
+        publishStage(c.room,now);break;
+      }
+      case 'preMatchStart':{
+        const problem=armStage(c.room,c.player,now);
+        if(problem)return error(problem);
+        publishStage(c.room,now);break;
+      }
       case 'ping':send(c,{type:'pong'});break;
       case 'list':
         if(now-c.lastList<250)return;
         c.lastList=now;
-        send(c,{type:'list',rooms:openRooms(rooms.values(),c.catalog,now),updated:true});
+        send(c,{type:'list',rooms:openRooms(rooms.values(),c.catalog,now,{staging:c.staging}),updated:true});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
       case 'quick':{
@@ -121,15 +140,15 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
         // Explicit opt-in keeps already open beta.3 tabs and old Yandex clients
         // working: they do not understand the new empty-search message.
         if(c.catalog==='atlas'&&m.lobby===1){
-          const roomsList=openRooms(rooms.values(),c.catalog,now);
+          const roomsList=openRooms(rooms.values(),c.catalog,now,{staging:c.staging});
           return send(c,{type:'quickEmpty',canPractice:!!MODES.solo&&mapsForMode('solo',c.catalog).length>0,rooms:roomsList});
         }
         if(!MODES.solo)return error('Быстрый бой временно отключён');
-        return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:false,password:''},now);
+        return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:false,password:'',preMatch:false},now);
       }
       case 'quickBots':{
         if(c.catalog!=='atlas'||!MODES.solo||!mapsForMode('solo',c.catalog).length)return error('Бой с ботами временно недоступен');
-        return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:true,password:''},now);
+        return handle(c,{...m,type:'create',mode:'solo',map:-1,cap:8,bots:7,minutes:3,destructible:true,private:true,password:'',preMatch:false},now);
       }
       case 'join':
       case 'create':{
@@ -152,13 +171,16 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
           if(c.catalog==='atlas')room.enableAtlasBots();
           room.opt.rewardFactor=admin.factor;
           room.password=m.password||'';
+          if(c.staging&&m.preMatch===true){room.preGame=makeStage();room.manualTeams=true}
           rooms.set(code,room);
         }else{
           if(typeof m.code!=='string')return error('Введите код комнаты');
           room=rooms.get(m.code.trim().toUpperCase());
           if(!room||room.catalog!==c.catalog)return error('Комната не найдена в этой версии игры.');
           if(room.password&&room.password!==m.password)return error('Введите верный пароль комнаты');
+          if(room.preGame&&!c.staging)return error('Обновите страницу, чтобы войти в лобби');
           const unavailable=roomUnavailable(room,now);
+          if(unavailable==='countdown')return error('Бой уже запускается. Попробуйте войти после отсчёта');
           if(unavailable==='vote')return error('Идёт голосование. Дождитесь следующего матча');
           if(unavailable==='started')return error('Битва уже началась. Дождитесь следующего матча');
           if(unavailable==='full')return error('В комнате нет свободных мест');
@@ -167,8 +189,13 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
         c.player=room.add(name,selected,now,false,m);
         if(!c.player)return error('В комнате нет свободных мест');
         c.room=room;
-        if(m.type==='create')room.addBots(m.bots,now);
-        send(c,{type:'joined',kinds:room.opt.kinds,selected,mode:room.opt.mode,map:room.mapId,code:room.code,id:c.player.id});
+        if(room.preGame){
+          if(!room.preGame.host)room.preGame.host=c.player.id;
+          publishStage(room,now);
+        }else{
+          if(m.type==='create')room.addBots(m.bots,now);
+          entered(c);
+        }
         break;
       }
     }
@@ -208,13 +235,25 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
     const now=performance.now(),dt=Math.min(.04,(now-previous)/1000);
     previous=now;
     for(const room of rooms.values()){
+      if(room.preGame){
+        const s=room.preGame;
+        if(launchStage(room,now)){
+          for(const c of peers)if(c.room===room)entered(c);
+        }else{
+          if(s.launchAt!==null){
+            const seconds=stageSeconds(s.launchAt,now);
+            if(seconds!==s.announced){s.announced=seconds;publishStage(room,now)}
+          }
+          continue;
+        }
+      }
       if(!room.match.result)room.opt.rewardFactor=admin.factor;
       room.tick(now,dt);
     }
     if(now-sent<45)return;
     sent=now;
     const packets=new Map();
-    for(const c of peers)if(c.room){
+    for(const c of peers)if(c.room&&!c.room.preGame){
       if(!packets.has(c.room))packets.set(c.room,c.room.snapshot(now));
       send(c,forViewer(packets.get(c.room),c.player.id));
     }

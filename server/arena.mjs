@@ -158,8 +158,10 @@ export class Arena {
     const player={commander:[1,2,3].includes(loadout.commander)?loadout.commander:0,
       skin:[1,2,3].includes(loadout.skin)?loadout.skin:0,trail:loadout.trail===true,flare:loadout.flare===true,
       id:this.nextId++,name,kind,fast:this.opt.mode==='chaos',choice:kind,next:kind,kills:0,deaths:0,energy:0,bot};
+    if(this.manualTeams&&!bot&&slotTeam)player.preferredTeam=slotTeam;
     this.players.push(player);
     this.match.assign(player,now);
+    if(this.manualTeams&&!bot&&!this.preGame&&player.team)player.preferredTeam=player.team;
     if(this.opt.mode==='elimination'&&slotTeam)player.team=slotTeam;
     return player;
   }

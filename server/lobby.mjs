@@ -1,6 +1,7 @@
 import {randomInt} from 'node:crypto';
 
 export function roomUnavailable(room,now){
+  if(room.preGame?.launchAt!=null)return 'countdown';
   if(room.match.result)return 'vote';
   if(room.humans>=room.opt.cap)return 'full';
   if(room.opt.mode==='royale'&&room.match.start!==null&&now>=room.match.start)return 'started';
@@ -11,7 +12,7 @@ export function quickRoom(rooms,{catalog,kind,now},pick=randomInt){
   let best=0;
   const tied=[];
   for(const r of rooms){
-    if(r.catalog!==catalog||r.private||r.password||roomUnavailable(r,now)||r.humans<1||
+    if(r.catalog!==catalog||r.preGame||r.private||r.password||roomUnavailable(r,now)||r.humans<1||
       !r.opt.kinds.includes(kind)||r.opt.mode==='survival'||(r.opt.mode==='elimination'&&r.match.leg>0))continue;
     if(r.humans<best)continue;
     if(r.humans>best){best=r.humans;tied.length=0}
@@ -20,13 +21,13 @@ export function quickRoom(rooms,{catalog,kind,now},pick=randomInt){
   return tied.length?tied[pick(tied.length)]:null;
 }
 
-export function openRooms(rooms,catalog,now){
-  return [...rooms].filter(r=>r.catalog===catalog&&!r.private&&r.humans>0)
+export function openRooms(rooms,catalog,now,{staging=false}={}){
+  return [...rooms].filter(r=>r.catalog===catalog&&(!r.preGame||staging)&&!r.private&&r.humans>0)
     .reverse()
     .sort((a,b)=>Number(!!roomUnavailable(a,now))-Number(!!roomUnavailable(b,now))||b.humans-a.humans)
     .slice(0,80).map(r=>{
       const host=r.players.find(p=>!p.bot);
       return {code:r.code,classes:r.opt.classes,map:r.mapId,mode:r.opt.mode,cap:r.opt.cap,locked:!!r.password,
-        count:r.humans,bots:r.players.length-r.humans,host:host?.name||'',unavailable:roomUnavailable(r,now)};
+        count:r.humans,bots:r.players.length-r.humans,host:(r.preGame?r.players.find(p=>p.id===r.preGame.host):host)?.name||'',staging:!!r.preGame,unavailable:roomUnavailable(r,now)};
     });
 }

@@ -32,7 +32,8 @@ export class Match{
     p.team=0;
     if(teams(mode)){
       const count=t=>room.players.filter(q=>q.team===t).length;
-      p.team=count(1)<=count(2)?1:2;
+      const keep=this.room.manualTeams&&!p.bot&&[1,2].includes(p.preferredTeam)&&count(p.preferredTeam)<this.opt.cap/2;
+      p.team=keep?p.preferredTeam:count(1)<=count(2)?1:2;
     }
     if(mode==='survival')p.team=p.bot?2:1;
     Object.assign(p,{byTank:{},streak:0,combo:0,lastKill:null,kills:0,deaths:0,damage:0,points:0,energy:0,boost:{power:0,armor:0,speed:0},out:false,boss:false,upgrade:false});

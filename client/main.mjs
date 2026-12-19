@@ -203,6 +203,7 @@ function setConnected(state,label){
   $('connection').lastElementChild.textContent=label;
 }
 function home(){
+  preMatchState=null;$('stageCountdown').hidden=true;
   closeDialog();
   if(battle){
     const last=['race','chaos'].includes(battle.info.mode)?kind:battle.pending??battle.me?.kind;
@@ -217,6 +218,7 @@ function home(){
   history.replaceState(null,'',location.pathname);
 }
 function start(m){
+  preMatchState=null;$('stageCountdown').hidden=true;
   searchState(false);
   closeDialog();
   waiting=false;
@@ -288,9 +290,9 @@ function rooms(items){
     btn.type='button';btn.className='room';btn.dataset.room=r.code;
     const name=document.createElement('strong'),body=document.createElement('span'),desc=document.createElement('small'),count=document.createElement('i');
     name.textContent=MAPS[r.map].name;
-    desc.textContent=MODES[r.mode][0]+' · '+r.host+(r.locked?' · с паролем':'');
+    desc.textContent=MODES[r.mode][0]+' · '+r.host+(r.staging?' · сбор игроков':'')+(r.locked?' · с паролем':'');
     body.append(name,desc);
-    const state={full:'ПОЛНАЯ',vote:'ГОЛОСОВАНИЕ',started:'УЖЕ НАЧАЛАСЬ'}[r.unavailable];
+    const state={full:'ПОЛНАЯ',vote:'ГОЛОСОВАНИЕ',started:'УЖЕ НАЧАЛАСЬ',countdown:'ОТСЧЁТ'}[r.unavailable];
     count.textContent=state||(r.count+' / '+r.cap);
     const labels=document.createElement('small');
     labels.textContent=state?r.count+' / '+r.cap:'игроки';
@@ -317,6 +319,98 @@ function quickEmpty(m){
   $('quickFallback').querySelector('p').textContent=m.canPractice?'Можно начать отдельный бой с ботами или попробовать поиск ещё раз.':'Открытые комнаты появляются здесь. Попробуйте поиск ещё раз.';
   rooms(m.rooms);
 }
+let preMatchState=null;
+function fitStageArt(canvas,world,previewScale){
+  const art=makeGround(world,previewScale),ctx=canvas.getContext('2d');
+  const s=Math.max(canvas.width/art.width,canvas.height/art.height);
+  ctx.drawImage(art,(canvas.width-art.width*s)/2,(canvas.height-art.height*s)/2,art.width*s,art.height*s);
+}
+function teamCard(stage,label,color,team){
+  const players=team?stage.people.filter(p=>p.team===team):stage.people;
+  const limit=team?stage.cap/2:stage.cap;
+  const mine=players.some(p=>p.id===stage.you);
+  const card=document.createElement('div');card.className='stageTeam';card.dataset.team=color;
+  card.classList.toggle('mySide',!!team&&mine);
+  const head=document.createElement('div'),title=document.createElement('strong'),count=document.createElement('span');
+  head.className='stageTeamHead';title.textContent=label;count.textContent=players.length+' / '+limit;
+  head.append(title,count);card.append(head);
+  const list=document.createElement('ol');list.className='stageTeamList';
+  for(const p of players){
+    const row=document.createElement('li'),initial=document.createElement('b'),tag=document.createElement('span');
+    initial.textContent=p.name[0]?.toUpperCase()||'•';tag.textContent=p.name;
+    row.append(initial,tag);
+    if(p.id===stage.host||p.id===stage.you){
+      const badge=document.createElement('small');badge.textContent=p.id===stage.host?'Создатель':'Это ты';
+      row.append(badge);
+    }
+    if(p.id===stage.you)row.className='isMe';
+    list.append(row);
+  }
+  for(let i=0;i<Math.min(3,limit-players.length);i++){
+    const row=document.createElement('li');row.className='stageVacant';row.textContent='Свободное место';list.append(row);
+  }
+  card.append(list);
+  if(team){
+    const btn=document.createElement('button');btn.type='button';btn.dataset.side=team;
+    btn.textContent=mine?'✓ Ты здесь':players.length>=limit?'Нет мест':team===1?'За синих':'За красных';
+    btn.disabled=mine||players.length>=limit;btn.ariaPressed=String(mine);
+    btn.onclick=()=>{if(!send({type:'preMatchTeam',team}))fail('Нет связи с сервером');else sound('pick')};
+    card.append(btn);
+  }
+  return card;
+}
+function showPreMatch(stage){
+  if(battle||!MAPS[stage.map]||!MODES[stage.mode])return;
+  const old=preMatchState,world=MAPS[stage.map];
+  preMatchState=stage;waiting=false;$('career').disabled=false;
+  if($('hq').open)$('hq').close();
+  if(!old||old.code!==stage.code){
+    $('stageMode').textContent=MODES[stage.mode][0];
+    $('stageMapName').textContent=world.name;$('stageMapSize').textContent=world.cols+' × '+world.rows;
+    $('stageRoomInfo').textContent=(stage.teamBased?(stage.cap/2+' на '+stage.cap/2):stage.cap+' мест')+(stage.private?' · вход по коду':' · открытая комната');
+    $('stageCode').textContent=stage.code;
+    fitStageArt($('stageMapArt'),world,.43);
+    fitStageArt($('stageBattleBackdrop'),world,.72);
+    $('stageCountdownMode').textContent=MODES[stage.mode][0];$('stageCountdownMap').textContent=world.name;
+  }
+  $('stagePopulation').textContent=stage.people.length+' / '+stage.cap+' игроков';
+  const host=stage.people.find(p=>p.id===stage.host),isHost=stage.you===stage.host;
+  if(!old||JSON.stringify(old.people)!==JSON.stringify(stage.people)||old.host!==stage.host){
+    const focused=document.activeElement?.dataset?.side;
+    $('stageListTitle').textContent=stage.teamBased?'Выбор команды':'Игроки';
+    $('stageTeams').classList.toggle('withSides',stage.teamBased);
+    $('stageTeams').replaceChildren(...(stage.teamBased?[teamCard(stage,'Синие','blue',1),teamCard(stage,'Красные','red',2)]:[teamCard(stage,'Участники','neutral',0)]));
+    if(focused)$('stageTeams').querySelector('[data-side="'+focused+'"]:enabled')?.focus({preventScroll:true});
+  }
+  $('stageBots').hidden=!stage.bots;
+  $('stageBots').textContent='После старта боты займут свободные места: '+stage.bots;
+  $('stageStart').disabled=!isHost||!!stage.startBlock||!!stage.seconds;
+  $('stageStart').textContent=isHost?'Начать бой':'Ждём старта';
+  $('stageStatus').textContent=stage.startBlock||(!isHost?'Запускает: '+(host?.name||'создатель комнаты'):'После нажатия начнётся отсчёт: 3… 2… 1…');
+  if(stage.seconds){
+    if(modal.open)modal.close();
+    dialog='stageCountdown';
+    $('stageCountValue').textContent=String(stage.seconds);
+    $('stageCountdown').hidden=false;
+    if(stage.seconds!==old?.seconds)sound('pick');
+  }else{
+    $('stageCountdown').hidden=true;
+    if(dialog!=='preMatch'||!modal.open)openDialog('preMatch','Лобби матча');
+  }
+}
+$('stageStart').onclick=()=>{if(!send({type:'preMatchStart'}))fail('Нет связи с сервером')};
+$('stageLeave').onclick=()=>{if(!send({type:'leave'}))home()};
+$('stageInvite').onclick=async()=>{
+  if(!preMatchState)return;
+  const code=preMatchState.code,url=new URL(location.href);
+  url.search='';url.searchParams.set('room',code);
+  try{await navigator.clipboard.writeText(url.href);toast('Ссылка скопирована')}
+  catch{
+    const field=document.createElement('textarea');field.value=url.href;modal.append(field);field.select();
+    let ok=false;try{ok=document.execCommand('copy')}catch{}field.remove();
+    toast(ok?'Ссылка скопирована':'Код комнаты: '+code);
+  }
+};
 function acceptSettings(message){
   clearTimeout(settingsTimer);
   try{
@@ -354,7 +448,7 @@ function connect(){
   socket.onopen=()=>{
     setConnected('off','Синхронизация');
     settingsTimer=setTimeout(()=>socket.close(),8000);
-    socket.send(JSON.stringify({type:'settings',device}));
+    socket.send(JSON.stringify({type:'settings',device,roomsV2:1}));
   };
   socket.onmessage=e=>{
     const m=JSON.parse(e.data);
@@ -362,6 +456,7 @@ function connect(){
       case 'notice':toast(m.message);break;
       case 'settings':if(!battle)acceptSettings(m);break;
       case 'joined':if($('hq').open)$('hq').close();start(m);break;
+      case 'preMatch':showPreMatch(m);break;
       case 'state':
         if(battle&&battle.round!==m.match.round)start({...battle.info,map:m.match.map,round:m.match.round});
         battle?.update(m);break;
@@ -376,7 +471,7 @@ function connect(){
     setConnected('off','Нет связи');
     $('career').disabled=false;
     waiting=false;
-    if(battle){home();toast('Связь с сервером прервалась. Подключаемся снова…')}
+    if(battle||preMatchState){home();toast('Связь с сервером прервалась. Подключаемся снова…')}
     if(dialog==='join')fail('Нет связи с игровым сервером');
     setTimeout(connect,Math.min(retry++*850,6000));
   };
@@ -405,7 +500,7 @@ function openDialog(id,title){
   $('error').hidden=true;
   dialog=id;
   $('dialogTitle').textContent=title;
-  for(const k of ['create','join','guide','personal','pause','scores'])$(k).hidden=k!==id;
+  for(const k of ['create','join','guide','personal','pause','scores','preMatch'])$(k).hidden=k!==id;
   if(id==='create'){$('roomAdvanced').open=false;prepareMaps();refreshTank(kind)}
   if(id==='join'){
     $('rooms').replaceChildren();lastLobby='';lobbyUpdate=0;$('lobbyCount').hidden=true;
@@ -419,6 +514,7 @@ function openDialog(id,title){
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
   if(id==='join')lobbyTabs.open.focus();
+  if(id==='preMatch')$('stageInvite').focus();
   sound('pick');
 }
 $('createRoom').onclick=()=>openDialog('create','Создать комнату');
@@ -439,9 +535,9 @@ for(const id of ['myReplay','pauseReplay'])$(id).onchange=()=>{
 };
 $('help').onclick=()=>openDialog('guide','Как играть');
 $('close').onclick=$('resume').onclick=closeDialog;
-modal.addEventListener('cancel',e=>{e.preventDefault();closeDialog()});
+modal.addEventListener('cancel',e=>{e.preventDefault();if(!preMatchState)closeDialog()});
 modal.addEventListener('click',e=>{
-  if(e.target!==modal)return;
+  if(e.target!==modal||preMatchState)return;
   const b=modal.getBoundingClientRect();
   if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeDialog();
 });
@@ -452,7 +548,7 @@ $('create').onsubmit=e=>{
   const mode=$('mode').value, options=mapsForMode(mode);
   if(!options.length)return fail('Нет доступных карт для этого режима');
   save('room-bots-'+mode,bots);
-  enter({type:'create',classes:chosenClasses(),kind:Number($('firstTank').value),map:options.includes(map)?map:options[Math.floor(Math.random()*options.length)],bots,...settings,mode,
+  enter({type:'create',preMatch:!localRoom,classes:chosenClasses(),kind:Number($('firstTank').value),map:options.includes(map)?map:options[Math.floor(Math.random()*options.length)],bots,...settings,mode,
     modifier:$('modifier').value,destructible:$('destructible').checked,hunt:$('hunt').checked,ults:$('ults').checked,heals:$('heals').checked,password:$('password').value,private:$('private').checked});
 };
 $('joinCode').oninput=()=>{$('joinCode').value=$('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};
