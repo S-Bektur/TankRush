@@ -1,5 +1,5 @@
 import { Replay } from './replay.mjs';
-import { layout, settings, ULTS, TANKS, MAPS, RESPAWN, W,H,center,clamp,distance,validTank,turnTurret,rotateToward } from '../shared/rules.mjs';
+import { layout, settings, ULTS, TANKS, MAPS, RESPAWN, W,H,center,clamp,distance,validTank,turnTurret,rotateToward,MIRAGE } from '../shared/rules.mjs';
 import { $, tankButtons, tankShortcut, mark, art, sound, save, showTank } from './ui.mjs';
 import { makeGround, oval, rect, shape, line } from './terrain.mjs';
 import { Tracks } from './tracks.mjs';
@@ -232,7 +232,8 @@ export class Battle {
     this.me=state.players.find(p=>p.id===this.info.id);
     const me=this.me;
     if(!me)return;
-    for(const person of state.players){
+    const visuals=state.players.concat(state.decoys||[]);
+    for(const person of visuals){
       if(person.hidden){this.views.delete(person.id);continue}
       let q=this.views.get(person.id);
       if(!q||(!q.hp&&person.hp)||distance(person,q)>200) {
@@ -241,7 +242,7 @@ export class Battle {
       }
       Object.assign(q,{hp:person.hp,kind:person.kind,shield:person.shield,target:person});
     }
-    for(const id of this.views.keys())if(!state.players.some(p=>p.id===id))this.views.delete(id);
+    for(const id of this.views.keys())if(!visuals.some(p=>p.id===id))this.views.delete(id);
     for(const id of this.bullets.keys())if(!state.bullets.some(b=>b[0]===id))this.bullets.delete(id);
     for(const [id,x,y,k,vx,vy,special] of state.bullets){
       const b=this.bullets.get(id)||{x,y};
@@ -349,6 +350,7 @@ export class Battle {
       }
       return;
     }
+    if(type==='decoyPop'){this.burst(a,b,12,70,'#e6c38c',.25);return}
     if(['arc','blast','reflect','frost','repair','quake','flurry'].includes(type)){
       const duration=type==='arc'?.18:.38;
       this.effects.push({type,x:a,y:b,r:c,y2:d,left:duration,duration});
@@ -445,7 +447,7 @@ export class Battle {
     const own=this.views.get(me.id);
     const m=this.state.match;
     const {cols,w:W,h:H}=this.map;
-    const focus=me.out?([...this.views.values()].find(v=>v.hp&&ally(me,v.target))||[...this.views.values()].find(v=>v.hp)||own):own;
+    const focus=me.out?([...this.views.values()].find(v=>v.hp&&!v.target.decoyAlly&&ally(me,v.target))||[...this.views.values()].find(v=>v.hp&&!v.target.decoyAlly)||own):own;
     this.follow(focus);
     for(const q of this.views.values()){
       if(!q.hp)continue;
@@ -548,7 +550,7 @@ export class Battle {
     }
     for(const p of this.views.values())if(p.hp){
       c.save();
-      if(p.target.active){
+      if(p.target.active&&p.kind!==MIRAGE){
         const k=p.kind,color=TANKS[k].color;
         c.lineWidth=3;c.strokeStyle=color;c.fillStyle=color+'33';
         c.beginPath();
@@ -586,6 +588,10 @@ export class Battle {
             p.y-23*Math.sin(p.body)+s*Math.cos(p.body),1,35,color,.33);
         }
       }
+      if(p.kind===MIRAGE&&p.target.active)c.globalAlpha=.33;
+      if(p.target.decoyAlly){
+        c.save();c.setLineDash([5,5]);oval(c,p.x,p.y,36,36,'#0000','#ffe1a7a0',2);c.restore();
+      }
       if(p.target.team)oval(c,p.x,p.y,37,37,'#0000',p.target.team===1?'#32baff':'#ff413c',5);
       if(p.target.boss){c.translate(p.x,p.y);c.scale(1.55,1.55);c.translate(-p.x,-p.y)}
       if(p.target.skin)c.filter=['none','hue-rotate(155deg) saturate(1.6)','sepia(1) saturate(3)','hue-rotate(260deg) saturate(2)'][p.target.skin];
@@ -605,7 +611,10 @@ export class Battle {
       if(status.poison&&Math.random()<.45)this.burst(p.x,p.y,2,64,'#caff12',.45);
       c.restore();
     }
-    for(const p of this.views.values())if(p.hp)label(c,p,p===own);
+    for(const p of this.views.values())if(p.hp){
+      c.save();if(p.kind===MIRAGE&&p.target.active)c.globalAlpha=.45;
+      label(c,p,p===own);c.restore();
+    }
     this.effects=this.effects.filter(e=>(e.left-=dt)>0);
     for(const e of this.effects){
       c.save();const t=e.left/e.duration;c.globalAlpha=t;

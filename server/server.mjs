@@ -5,8 +5,8 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WS from './vendor/node_modules/faye-websocket/lib/faye/websocket.js';
 import {controlRoom} from './admin.mjs';
-import { MAPS,initialSettings,validTank,MAX_PLAYERS } from '../shared/rules.mjs';
-import { options,MODES,applySettings,mapsForMode } from '../shared/modes.mjs';
+import { MAPS,initialSettings,validTank,MAX_PLAYERS,MIRAGE } from '../shared/rules.mjs';
+import { MODES,applySettings,mapsForMode } from '../shared/modes.mjs';
 import { Arena, forViewer } from './arena.mjs';
 import {openRooms,quickRoom,roomUnavailable} from './lobby.mjs';
 import {makeStage,stagePacket,chooseTeam,armStage,leaveStage,launchStage,stageSeconds} from './staging.mjs';
@@ -38,9 +38,16 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
   const config=dual?{...initialSettings,Карты:Object.fromEntries(MAPS.map(m=>[m.name,m.atlasMode?atlasConfig.Карты[m.name]:initialSettings.Карты[m.name]]))}:initialSettings;
   if(dual)applySettings(config);
   function clientConfig(active,c){
-    if(!dual||!c)return active;
-    const maps=c.catalog==='atlas'?MAPS:MAPS.filter(m=>!m.atlasMode);
-    return {...active,Карты:Object.fromEntries(maps.map(m=>[m.name,c.catalog==='atlas'&&!m.atlasMode?false:!!active.Карты[m.name]]))};
+    if(!c)return active;
+    const projected={...active};
+    if(dual){
+      const maps=c.catalog==='atlas'?MAPS:MAPS.filter(m=>!m.atlasMode);
+      projected.Карты=Object.fromEntries(maps.map(m=>[m.name,c.catalog==='atlas'&&!m.atlasMode?false:!!active.Карты[m.name]]));
+    }
+    if(!c.modernTanks)for(const key of ['Танки','Ультимейты']){
+      projected[key]={...active[key]};delete projected[key].Мираж;
+    }
+    return projected;
   }
   const admin=controlRoom(rooms,peers,send,config,clientConfig);
   const paths=new Map();
@@ -101,6 +108,7 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
   }
   function handle(c,m,now) {
     const error=message=>send(c,{type:'error',message});
+    const compatible=kind=>validTank(kind)&&(kind!==MIRAGE||c.modernTanks);
     if(!admin.identify(c,m.device)){send(c,{type:'error',message:'Устройство заблокировано'});return}
     switch(m.type){
       case 'vote':case 'upgrade':
@@ -113,7 +121,7 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
         if(c.room&&!c.room.preGame)c.room.select(c.player,m.kind,now);
         break;
       case 'settings':
-        if(!c.sentSettings){c.staging=c.catalog==='atlas'&&m.roomsV2===1;c.sentSettings=true;send(c,admin.snapshot(c))}
+        if(!c.sentSettings){c.staging=c.catalog==='atlas'&&m.roomsV2===1;c.modernTanks=c.catalog!=='legacy'&&m.mirageV1===1;c.sentSettings=true;send(c,admin.snapshot(c))}
         break;
       case 'preMatchTeam':{
         const problem=chooseTeam(c.room,c.player,m.team);
@@ -129,18 +137,18 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
       case 'list':
         if(now-c.lastList<250)return;
         c.lastList=now;
-        send(c,{type:'list',rooms:openRooms(rooms.values(),c.catalog,now,{staging:c.staging}),updated:true});
+        send(c,{type:'list',rooms:openRooms(rooms.values(),c.catalog,now,{staging:c.staging,modernTanks:c.modernTanks}),updated:true});
         break;
       case 'leave':leave(c);send(c,{type:'left'});break;
       case 'quick':{
         if(c.room)return error('Вы уже в комнате');
-        if(!clean(m.name)||!validTank(m.kind))return error('Укажите ник и выберите танк');
-        const found=quickRoom(rooms.values(),{catalog:c.catalog,kind:m.kind,now});
+        if(!clean(m.name)||!compatible(m.kind))return error('Укажите ник и выберите танк');
+        const found=quickRoom(rooms.values(),{catalog:c.catalog,kind:m.kind,now,modernTanks:c.modernTanks});
         if(found)return handle(c,{...m,type:'join',code:found.code,password:''},now);
         // Explicit opt-in keeps already open beta.3 tabs and old Yandex clients
         // working: they do not understand the new empty-search message.
         if(c.catalog==='atlas'&&m.lobby===1){
-          const roomsList=openRooms(rooms.values(),c.catalog,now,{staging:c.staging});
+          const roomsList=openRooms(rooms.values(),c.catalog,now,{staging:c.staging,modernTanks:c.modernTanks});
           return send(c,{type:'quickEmpty',canPractice:!!MODES.solo&&mapsForMode('solo',c.catalog).length>0,rooms:roomsList});
         }
         if(!MODES.solo)return error('Быстрый бой временно отключён');
@@ -154,7 +162,7 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
       case 'create':{
         if(c.room)return error('Вы уже в комнате');
         const name=clean(m.name);
-        if(!name || !validTank(m.kind))return error('Укажите ник и выберите танк');
+        if(!name || !compatible(m.kind))return error('Укажите ник и выберите танк');
         let room;
         if(m.type==='create'){
           if(rooms.size>=100)return error('Все комнаты заняты');
@@ -166,7 +174,7 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
             m.password!==undefined&&(typeof m.password!=='string'||m.password.length>32))return error('Проверьте параметры боя');
           let code;
           do code=makeCode(); while(rooms.has(code));
-          try{options(m);room=new Arena(code,m.map,m.private===true,{...m,catalog:c.catalog})}
+          try{room=new Arena(code,m.map,m.private===true,{...m,catalog:c.catalog,modernTanks:!!c.modernTanks})}
           catch{return error('Проверьте размер комнаты и число ботов')}
           if(c.catalog==='atlas')room.enableAtlasBots();
           room.opt.rewardFactor=admin.factor;
@@ -177,6 +185,7 @@ export function createGameServer({dual=process.env.TANKRUSH_ATLAS==='1'}={}) {
           if(typeof m.code!=='string')return error('Введите код комнаты');
           room=rooms.get(m.code.trim().toUpperCase());
           if(!room||room.catalog!==c.catalog)return error('Комната не найдена в этой версии игры.');
+          if(room.opt.kinds.includes(MIRAGE)&&!c.modernTanks)return error('В комнате есть новый танк. Обновите игру, чтобы войти.');
           if(room.password&&room.password!==m.password)return error('Введите верный пароль комнаты');
           if(room.preGame&&!c.staging)return error('Обновите страницу, чтобы войти в лобби');
           const unavailable=roomUnavailable(room,now);

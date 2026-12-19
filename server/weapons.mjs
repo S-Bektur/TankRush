@@ -1,9 +1,9 @@
-import { W,H,ULTS,TANKS,clamp,distance,touches } from '../shared/rules.mjs';
+import { W,H,ULTS,TANKS,clamp,distance,touches,cloaked } from '../shared/rules.mjs';
 
 import {ally} from '../shared/modes.mjs';
 const polar=(p,a,d)=>({x:p.x+d*Math.cos(a),y:p.y+d*Math.sin(a)});
-const near=(room,p,r)=>room.players.concat(room.match.bases).filter(q=>q.hp&&distance(p,q)<=r);
-const visible=(q,now)=>q.shield<=now&&!(q.kind===3&&q.activeUntil>now);
+const near=(room,p,r)=>room.players.concat(room.match.bases,room.decoys).filter(q=>q.hp&&distance(p,q)<=r);
+const visible=(q,now)=>q.shield<=now&&!cloaked(q,now);
 function clear(room,a,b){
   const n=Math.ceil(distance(a,b)/7);
   for(let i=1;i<n;i++)if(touches(room.map,a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n,1,true))return false;
@@ -110,7 +110,7 @@ export function cast(room,p,now){
       event(room,'flurry',p,105);break;
     case 15:
       for(const q of near(room,p,u.radius)){
-        if(q.base||(q!==p&&!ally(q,p)))continue;
+        if(q.base||q.owner||(q!==p&&!ally(q,p)))continue;
         const amount=Math.min(u.heal,q.maxHp-q.hp);
         if(amount>0){q.hp+=amount;room.events.push(['heal',q.id,amount,Math.round(q.x),Math.round(q.y)])}
       }

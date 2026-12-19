@@ -1,4 +1,4 @@
-import {COLS,mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout} from '../shared/rules.mjs';
+import {COLS,mapIds,SHIELD,TANKS,W,H,CELL,center,cellOf,distance,touches,clamp,layout,MIRAGE,cloaked} from '../shared/rules.mjs';
 import {arenaMap,terrain,tiles,teams,ally,mapsForMode} from '../shared/modes.mjs';
 
 const rand=n=>Math.floor(Math.random()*n);
@@ -73,7 +73,7 @@ export class Match{
         q.hp=0;q.deadUntil=now+this.opt.respawn;q.activeUntil=0;q.energy=0;
         if(q.bot)q.next=choose(this.opt.kinds);
       }
-      this.room.bullets=[];this.room.fields=[];this.room.zones=[];
+      this.room.bullets=[];this.room.fields=[];this.room.zones=[];this.room.decoys=[];
       if(!k.id)k=this.room.players.find(q=>q!==p)||k;
       if(k.id&&++k.points>=5)this.finish(k.name,now,k.id);
       return;
@@ -125,7 +125,7 @@ export class Match{
     const room=this.room,counts=this.tally();
     const id=choose(this.result.maps.filter((_,i)=>counts[i]===Math.max(...counts)));
     for(const p of room.players.slice())if(p.bot)room.remove(p);
-    room.bullets=[];room.fields=[];room.zones=[];room.events=[];
+    room.bullets=[];room.fields=[];room.zones=[];room.decoys=[];room.events=[];
     room.match=new Match(room,id,this.opt,this.round+1);
     room.healAt=room.map.heals.map(()=>0);
     for(const p of room.players){p.hp=0;p.team=0}
@@ -134,7 +134,7 @@ export class Match{
   }
   regroup(now){
     const room=this.room;
-    room.bullets=[];room.fields=[];room.zones=[];
+    room.bullets=[];room.fields=[];room.zones=[];room.decoys=[];
     room.healAt.fill(0);
     for(const bridge of this.stage.bridges)this.bridge(bridge,true,now);
     for(const barrel of this.stage.barrels)barrel.until=0;
@@ -160,7 +160,7 @@ export class Match{
       this.finish(label(this.legWinner),now);return;
     }
     this.pauseUntil=now+5000;
-    this.room.bullets=[];this.room.fields=[];this.room.zones=[];
+    this.room.bullets=[];this.room.fields=[];this.room.zones=[];this.room.decoys=[];
   }
   waveStart(now){
     const room=this.room;
@@ -317,14 +317,14 @@ export class Match{
         }
       }else if(f.drop&&(now>=f.drop||live.some(p=>p.team===f.team&&distance(p,f)<40)))Object.assign(f,home,{drop:0});
       else{
-        const thief=live.find(p=>p.hp&&p.team!==f.team&&distance(p,f)<40);
+        const thief=live.find(p=>p.hp&&p.team!==f.team&&!(p.kind===MIRAGE&&cloaked(p,now))&&distance(p,f)<40);
         if(thief){f.carrier=thief.id;f.drop=0;thief.shield=0}
       }
     }
     if(mode==='siege')for(const base of this.bases){
       if(!base.hp){this.finish(label(3-base.team),now);break}
       if(now<base.nextFire)continue;
-      const t=live.filter(p=>p.team!==base.team&&distance(p,base)<390&&!(p.kind===3&&p.activeUntil>now)).sort((a,b)=>distance(a,base)-distance(b,base))[0];
+      const t=live.concat(room.decoys).filter(p=>p.hp&&p.team!==base.team&&distance(p,base)<390&&!cloaked(p,now)).sort((a,b)=>distance(a,base)-distance(b,base))[0];
       if(t){
         const a=Math.atan2(t.y-base.y,t.x-base.x);
         for(const dy of [-32,32])room.bullets.push({id:room.nextId++,owner:base,x:base.x,y:base.y+dy,kind:1,vx:520*Math.cos(a),vy:520*Math.sin(a),damage:13,until:now+900});

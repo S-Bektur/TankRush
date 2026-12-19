@@ -1,4 +1,4 @@
-import {compileRules,installRules,initialSettings,TANKS,CLASSES,modeClasses,roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
+import {compileRules,installRules,initialSettings,TANKS,CLASSES,modeClasses,roster,mapIds,enabledKeys,settings,MAPS,MAX_PLAYERS,MIRAGE,COLS,ROWS,layout,center,cellOf} from './rules.mjs';
 
 const catalog={
   solo:['Каждый сам за себя','Больше всего уничтожений к концу матча. Без таймера бой бесконечный.'],
@@ -45,10 +45,11 @@ export function applySettings(config){
 export function options(m={}){
   const mode=m.mode??Object.keys(MODES)[0];
   if(!Object.hasOwn(MODES,mode))throw Error('Режим отключён');
-  const allowed=allowedClasses(mode),classes=m.classes??allowed;
+  const allowedRoster=m.modernTanks===false?roster.filter(i=>i!==MIRAGE):roster;
+  const allowed=allowedClasses(mode,{modeClasses,roster:allowedRoster,TANKS}),classes=m.classes??allowed;
   if(!Array.isArray(classes)||!classes.length||classes.length>3||new Set(classes).size!==classes.length||
     classes.some(g=>!allowed.includes(g)))throw Error('Недоступный класс танков');
-  const kinds=roster.filter(i=>classes.includes(TANKS[i].group));
+  const kinds=allowedRoster.filter(i=>classes.includes(TANKS[i].group));
   const [lo,hi]=limits(mode);
   const cap=m.cap??(mode==='royale'?12:mode==='duel'?2:mode==='survival'?4:8);
   if(!Number.isInteger(cap)||cap<lo||cap>hi||teams(mode)&&cap%2)throw Error('Некорректный размер комнаты');

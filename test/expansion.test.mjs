@@ -91,7 +91,7 @@ test('Authenticated admin applies validated updates and device bans',async t=>{
   assert.equal((await post(key,'balance',{revision:0,config})).status,200);
   assert.equal(TANKS[0].hp,config.Танки.Шторм.Броня);
   const a=await connect(),device=randomUUID();
-  assert.deepEqual((await a.ask({type:'settings',device},'settings')).config,config);
+  assert.deepEqual((await a.ask({type:'settings',device,mirageV1:1},'settings')).config,config);
   await post(key,'event',{name:'Бонус',factor:2,minutes:15});
   const m=await a.ask({type:'quick',name:'Тест',kind:0},'joined');
   assert.equal(game.rooms.get(m.code).opt.rewardFactor,2);

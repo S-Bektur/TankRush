@@ -1,5 +1,5 @@
 import { settings, ULTS, rotateToward, TANKS, MAPS, CELL, COLS, ROWS, RESPAWN, SHIELD, MAX_PLAYERS,
-  center, cellOf, distance, clamp, touches, move, turnTurret } from '../shared/rules.mjs';
+  center, cellOf, distance, clamp, touches, move, turnTurret, MIRAGE, cloaked } from '../shared/rules.mjs';
 
 import {cast,launch,pulse,fields,impact,grenade} from './weapons.mjs';
 
@@ -41,21 +41,27 @@ function waypoint(map,bot,goal) {
   return center(start,cols);
 }
 
-const hidden=(p,now)=>p.kind===3&&p.activeUntil>now;
+const hidden=cloaked;
 const gain=(p,n)=>{p.energy=Math.min(100,p.energy+n*ULTS[p.kind].charge*(p.fast?5:1));if(p.energy>99.999999)p.energy=100};
 
 // Retain scoreboard entries without exposing cloaked coordinates.
 export function forViewer(state,id){
   const viewer=state.players.find(p=>p.id===id);
   const match=state.match,night=MAPS[match.map].theme==='neon';
+  const obscured=p=>{
+    const d=distance(viewer,p),beam=Math.cos(Math.atan2(p.y-viewer.y,p.x-viewer.x)-viewer.a)>.84;
+    return viewer.hp&&(match.storm&&d>340||night&&d>(beam?520:260));
+  };
   const masked=new Set(state.players.filter(p=>{
     if(!viewer||p.id===id||ally(viewer,p)||match.flags.some(f=>f.carrier===p.id)||!p.hp)return false;
-    const d=distance(viewer,p);
-    const beam=Math.cos(Math.atan2(p.y-viewer.y,p.x-viewer.x)-viewer.a)>.84;
-    return p.kind===3&&p.active||viewer.hp&&(match.storm&&d>340||night&&d>(beam?520:260));
+    return ((p.kind===3||p.kind===MIRAGE)&&p.active)||obscured(p);
   }).map(p=>p.id));
-  if(!masked.size)return state;
-  return {...state,players:state.players.map(p=>masked.has(p.id)?
+  const decoys=state.decoys?.flatMap(({ownerId,...p})=>{
+    const friendly=ownerId===id||ally(viewer||{},p);
+    return !friendly&&viewer&&obscured(p)?[]:[{...p,...(friendly?{decoyAlly:true}:{})}];
+  });
+  if(!masked.size&&!decoys)return state;
+  return {...state,...(decoys?{decoys}:{}),players:state.players.map(p=>masked.has(p.id)?
     {id:p.id,name:p.name,kind:p.kind,bot:p.bot,team:p.team,points:p.points,damage:p.damage,out:p.out,kills:p.kills,deaths:p.deaths,hidden:true}:p),
     events:state.events.filter(([type,a,b,c,d])=>!masked.has(type==='hit'?d:a)||!['heal','hit','ult','fire'].includes(type))};
 }
@@ -65,7 +71,7 @@ function think(room,bot,now){
   const level=room.opt.level;
   if(room.atlasBots||room.damBots)return thinkAtlas(room,bot,now,level);
   bot.rethink=now+[245,125,65][level]+rand(85);
-  const targets=room.players.concat(room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now)).sort((a,b)=>distance(a,bot)-distance(b,bot));
+  const targets=room.players.concat(room.decoys,room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now)).sort((a,b)=>distance(a,bot)-distance(b,bot));
   if(!targets.length){
     bot.input=idle();
     return;
@@ -97,7 +103,7 @@ function think(room,bot,now){
 function thinkAtlas(room,bot,now,level){
   // Difficulty changes aiming spread only. Plans, sensing and reaction time are shared.
   bot.rethink=now+205+(bot.id*13%75);
-  const live=room.players.concat(room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now));
+  const live=room.players.concat(room.decoys,room.match.bases).filter(t=>t!==bot&&!ally(t,bot)&&t.hp>0&&!hidden(t,now));
   const vision=room.match.storm?340:625;
   const visible=live.filter(t=>distance(bot,t)<vision&&clearPath(room.map,bot,t,6,true))
     .sort((a,b)=>distance(bot,a)-distance(bot,b))[0];
@@ -134,7 +140,7 @@ export class Arena {
     this.match=new Match(this,mapId,this.opt);
     this.private=isPrivate;
     this.players=[];
-    this.bullets=[];this.zones=[];this.fields=[];
+    this.bullets=[];this.zones=[];this.fields=[];this.decoys=[];
     this.events=[];
     this.healAt=this.map.heals.map(()=>0);
     this.nextId=1;
@@ -171,6 +177,7 @@ export class Arena {
     this.bullets=this.bullets.filter(b=>b.owner!==p);
     this.zones=this.zones.filter(z=>z.owner!==p);
     this.fields=this.fields.filter(f=>f.owner!==p);
+    this.decoys=this.decoys.filter(d=>d.owner!==p);
     for(const q of this.players)if(q.venom?.owner===p)q.venom=null;
   }
   spawn(p,now) {
@@ -230,7 +237,7 @@ export class Arena {
   activate(p,now){
     p.request=false;
     if(!this.opt.ults||p.energy<100||p.activeUntil>now)return;
-    const targets=this.players.concat(this.match.bases).filter(q=>q!==p&&!ally(p,q)&&q.hp&&!hidden(q,now))
+    const targets=this.players.concat(this.decoys,this.match.bases).filter(q=>q!==p&&!ally(p,q)&&q.hp&&!hidden(q,now))
       .sort((a,b)=>distance(a,p)-distance(b,p));
     if(p.kind===5&&!targets.length)return;
     p.energy=0;
@@ -239,6 +246,7 @@ export class Arena {
     p.activeUntil=now+u.ms;
     this.events.push(['ult',p.id,p.kind,round(p.x),round(p.y)]);
     switch(p.kind){
+      case MIRAGE:this.spawnDecoy(p,now);break;
       case 0:case 20: if(p.reload>now)p.reload=now+(p.reload-now)/u.rate;break;
       case 1:{
         const heal=Math.min(u.heal,p.maxHp-p.hp);
@@ -256,6 +264,30 @@ export class Arena {
       default:cast(this,p,now);
     }
   }
+  spawnDecoy(p,now){
+    // A hidden player cannot move the flag's public marker with them.
+    for(const f of this.match.flags)if(f.carrier===p.id)Object.assign(f,{x:p.x,y:p.y,carrier:0,drop:now+15000});
+    const radius=TANKS[MIRAGE].radius,heading=p.body;
+    const directions=[.76,-.76,1.57,-1.57,0,Math.PI].map(delta=>heading+delta);
+    const open=a=>clearPath(this.map,p,{x:p.x+Math.cos(a)*110,y:p.y+Math.sin(a)*110},radius,false);
+    const route=directions.find(open)??heading;
+    this.decoys=this.decoys.filter(d=>d.owner!==p);
+    this.decoys.push({id:this.nextId++,owner:p,kind:MIRAGE,name:p.name,team:p.team,skin:p.skin,
+      hp:p.hp,maxHp:p.maxHp,x:p.x,y:p.y,body:heading,a:p.a,route,until:p.activeUntil,shield:0,
+      driveSpeed:Math.max(p.driveSpeed,TANKS[MIRAGE].speed*.62)});
+  }
+  updateDecoys(now,dt){
+    this.decoys=this.decoys.filter(d=>d.until>now&&d.hp>0);
+    for(const d of this.decoys){
+      move(this.map,d,Math.cos(d.route),Math.sin(d.route),dt,[]);
+      d.a=turnTurret(d.a,d.route,MIRAGE,dt);
+    }
+  }
+  breakDecoy(d,now){
+    if(!d.owner||!this.decoys.includes(d)||!d.hp||d.until<=now)return false;
+    d.hp=0;this.events.push(['decoyPop',round(d.x),round(d.y)]);
+    return true;
+  }
   special(p,a,now,target){
     const u=ULTS[p.kind],speed=u.velocity;
     this.bullets.push({id:this.nextId++,owner:p,kind:p.kind,special:true,target,
@@ -268,6 +300,7 @@ export class Arena {
   }
   hurt(p,owner,damage,now,x=round(p.x),y=round(p.y),weapon=owner.kind){
     if(this.match.result||ally(p,owner)||!p.hp||p.shield>now)return;
+    if(p.kind===MIRAGE&&p.owner){this.breakDecoy(p,now);return}
     const bonus=owner.boost?.power||0;
     damage=Math.round(damage*(1+.18*bonus)*(owner.boss?1.35:1));
     if(p.base){
@@ -309,7 +342,7 @@ export class Arena {
     }
   }
   fire(p,now){
-    const ambush=hidden(p,now),u=p.activeUntil>now?ULTS[p.kind]:null;
+    const ambush=p.kind===3&&hidden(p,now),u=p.activeUntil>now?ULTS[p.kind]:null;
     if(ambush)p.activeUntil=0;
     const spec=TANKS[p.kind],co=Math.cos(p.a),si=Math.sin(p.a);
     p.shield=0;
@@ -337,7 +370,7 @@ export class Arena {
     };
     if(now>=b.until){if(b.kind===9)grenade(this,b,now);ignite();return false}
     if(b.target){
-      const t=this.players.concat(this.match.bases).find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
+      const t=this.players.concat(this.decoys,this.match.bases).find(p=>p.id===b.target&&p.hp&&!hidden(p,now));
       if(!t)b.target=null;
       else{
         const a=rotateToward(Math.atan2(b.vy,b.vx),Math.atan2(t.y-b.y,t.x-b.x),ULTS[5].guidance,dt);
@@ -377,6 +410,8 @@ export class Arena {
         break;
       }
       if(this.match.contact(b,now))return false;
+      const decoy=this.decoys.find(d=>d.hp&&d.owner!==b.owner&&!ally(d,b.owner)&&distance(d,b)<=TANKS[MIRAGE].radius+5);
+      if(decoy&&this.breakDecoy(decoy,now))return false;
       for(const p of this.players){
         if(p.hp<=0||ally(p,b.owner)||p===b.owner||distance(p,b)>TANKS[p.kind].radius+5)continue;
         if(b.pierced?.has(p.id))continue;
@@ -419,7 +454,7 @@ export class Arena {
       move(this.map,p,x,y,dt,this.players,active,p.slow>now);
       while(p.rockets&&now>=p.launch){
         const id=p.targets[(ULTS[5].count-p.rockets)%p.targets.length];
-        const target=this.players.concat(this.match.bases).find(q=>q.id===id&&q.hp&&!hidden(q,now));
+        const target=this.players.concat(this.decoys,this.match.bases).find(q=>q.id===id&&q.hp&&!hidden(q,now));
         const angle=target?Math.atan2(target.y-p.y,target.x-p.x):p.a;
         this.special(p,angle+(p.rockets%2?.32:-.32),now,target?.id);
         p.launch+=ULTS[5].interval;p.rockets--;
@@ -440,6 +475,7 @@ export class Arena {
         }
       });
     }
+    this.updateDecoys(now,dt);
     fields(this,now);
     // Overlapping flames from the same salvo never multiply the burn rate.
     for(const z of this.zones){
@@ -465,6 +501,9 @@ export class Arena {
       fields:this.fields.map(f=>[f.type,round(f.x),round(f.y),f.radius,left(f.at),left(f.until),f.owner.id]),
       zones:this.zones.map(z=>[z.x,z.y,left(z.until)]),
       bullets:this.bullets.map(b=>[b.id,round(b.x),round(b.y),b.kind,round(b.vx),round(b.vy),!!b.special]),
+      ...(this.decoys.some(d=>d.hp&&d.until>now)?{decoys:this.decoys.filter(d=>d.hp&&d.until>now).map(d=>({
+        id:d.id,ownerId:d.owner.id,kind:d.kind,name:d.name,team:d.team,skin:d.skin,x:round(d.x),y:round(d.y),
+        a:+d.a.toFixed(3),body:+d.body.toFixed(3),hp:d.hp,maxHp:d.maxHp,shield:0}))}:{}),
       events:this.events};
     this.events=[];
     return state;

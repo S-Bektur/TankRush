@@ -1,6 +1,8 @@
 import config from './settings.json' with {type:'json'};
 import {atlas} from './atlas.mjs';
 
+export const MIRAGE=26;
+export const cloaked=(p,now)=> (p.kind===3||p.kind===MIRAGE)&&p.activeUntil>now;
 export const CLASSES=['Лёгкий','Средний','Тяжёлый'];
 function bad(key,expected){throw Error('shared/settings.json — '+key+' (ожидается '+expected+')')}
 function keys(obj,names,label){
@@ -67,8 +69,9 @@ export function compileRules(config){
     {name:'Кобра',role:'Ракетчик',radius:26,color:'#b3ec25',volley:[[-9,-.04],[9,.04]]},
     {name:'Таран',role:'Прорыв',radius:30,color:'#ff9017',preferredDistance:95},
     {name:'Страж',role:'Защитник',radius:29,color:'#ffde70',preferredDistance:185},
-    {name:'Орион',role:'Гравитация',radius:29,color:'#bd5aff',preferredDistance:155}
-  ].map(spec=>{
+    {name:'Орион',role:'Гравитация',radius:29,color:'#bd5aff',preferredDistance:155},
+    {name:'Мираж',role:'Диверсант',radius:22,color:'#e3bd7c',preferredDistance:192}
+  ].filter((_,i)=>i!==MIRAGE||Object.hasOwn(config['Танки'],'Мираж')).map(spec=>{
     const t={volley:[[0,0]],burst:1,burstGap:0,...spec};
     const label='Танки / '+t.name;
     const v=config['Танки'][t.name];
@@ -145,8 +148,9 @@ export function compileRules(config){
     ['Каскад','✦','charge count damage velocity life spread','Запускает веер из {count} снарядов по {damage} урона. Скорость {velocity}.'],
     ['Прорыв','»','charge ms speed accel turn damage resist','На {ms} с скорость ×{speed}, защита {resist}%. Таран — {damage} урона каждому врагу один раз.'],
     ['Эгида','⬡','charge ms radius resist','На {ms} с снижает входящий урон на {resist}% себе и союзникам в радиусе {radius}.'],
-    ['Сингулярность','◉','charge ms radius damage interval force','{ms} с притягивает врагов в радиусе {radius} и наносит {damage} урона каждые {interval} мс.']
-  ].map(([name,icon,spec,description],i)=>{
+    ['Сингулярность','◉','charge ms radius damage interval force','{ms} с притягивает врагов в радиусе {radius} и наносит {damage} урона каждые {interval} мс.'],
+    ['Двойник','◐','charge ms','Мираж сразу скрывается на {ms} с. Двойник не стреляет и исчезает от первого попадания или через {ms} с. Если Мираж несёт флаг, он его роняет.']
+  ].slice(0,TANKS.length).map(([name,icon,spec,description],i)=>{
     const tank=TANKS[i].name, label='Ультимейты / '+tank;
     const values=config['Ультимейты'][tank], fields=spec.split(' ');
     keys(values,fields.map(f=>parameters[f][0]),label);

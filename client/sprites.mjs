@@ -28,9 +28,10 @@ const palettes=[
   ['#81ba04','#d6ff46','#335803','#faffd3','#c9ff28'],
   ['#414351','#979aa4','#222535','#ff8c11','#ffa11c'],
   ['#ebedf2','#ffffff','#928164','#ffc518','#ffdf63'],
-  ['#492475','#bc56fc','#24142e','#f299ff','#dd55ff']
+  ['#492475','#bc56fc','#24142e','#f299ff','#dd55ff'],
+  ['#9b7950','#d8b47d','#554433','#fae6b8','#f7d891']
 ];
-export const barrelLengths=[39,34,34,46,34,44,40,36,43,31,43,36,32,42,44,36,35,35,49,39,41,34,32,36,38,36];
+export const barrelLengths=[39,34,34,46,34,44,40,36,43,31,43,36,32,42,44,36,35,35,49,39,41,34,32,36,38,36,34];
 export const shotColors=palettes.map(p=>p[4]);
 function star(c){
   const arr=[];
@@ -142,6 +143,11 @@ export function tank(c,p,time,own){
     line(c,-25,y-1.5,-25,y+1.5,1.5,'#fff691');
     flare(c,23,sign*12,7,ammo);
   }
+  if(k===26)for(const s of [-1,1]){
+    shape(c,[8,s*17,19,s*22,34,s*12,34,s*5,18,s*10],color,outline,1.8);
+    line(c,18,s*18,31,s*11,1.6,light);
+    for(const v of [21,25,29])line(c,v,s*13,v-2,s*10,1.2,shade);
+  }
   if(k===23){
     shape(c,[19,-23,28,-25,28,25,19,23],'#ff9819',outline,2);
     for(let y=-20;y<21;y+=10)line(c,21,y,26,y+4,4,outline);
@@ -204,7 +210,7 @@ export function tank(c,p,time,own){
     [-19,0,-8,-16,12,-14,18,-6,18,6,12,14,-8,16],
     [-18,-8,-8,-17,9,-17,17,-13,17,13,9,17,-8,17,-18,8],
     [-18,-6,-11,-15,6,-15,17,-6,17,6,6,15,-11,15,-18,6]
-  ][[0,1,2,3,4,5,0,4,2,1,3,5,1,2,2,0,1,2,3,5,4,0,1,1,5,4][k]];
+  ][[0,1,2,3,4,5,0,4,2,1,3,5,1,2,2,0,1,2,3,5,4,0,1,1,5,4,2][k]];
   c.save();c.translate(0,3);shape(c,base,shade,outline,2.7);c.restore();
   shape(c,base,enamel(c,-5,-16,10,32,'#ffffff',light,color,shade,outline),outline,2);
   const plate=base.map(v=>v*.84);
@@ -249,6 +255,10 @@ export function tank(c,p,time,own){
     if(k===21||k===25)for(const r of [9,5])oval(c,0,0,r,r,shade,mark,2);
     if(k===16)shape(c,[-10,6,-3,-8,1,-2,5,-5,10,6],mark);
     if(k===12)for(const i of [-5,0,5])rect(c,i-1.5,-7,3,14,1,mark);
+  }
+  if(k===26){
+    shape(c,[-11,-7,3,-10,13,-4,13,4,3,10,-11,7],shade,light,1.2);
+    line(c,-5,-4,7,0,2,mark);line(c,-5,4,7,0,2,mark);
   }
   if(k===0)star(c);
   if(k===1)for(const x of [-9,0])shape(c,[x,-9,x+4,-9,x+10,0,x+4,9,x,9,x+5,0],mark);

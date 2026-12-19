@@ -12,7 +12,7 @@ test('WebSocket returns the server snapshot and ignores client overrides',async 
   await once(game.server,'listening');
   const ws=new WebSocket('ws://127.0.0.1:'+game.server.address().port+'/ws');
   await once(ws,'open');
-  ws.send(JSON.stringify({type:'settings',config:{}}));
+  ws.send(JSON.stringify({type:'settings',mirageV1:1,config:{}}));
   const [event]=await once(ws,'message');
   assert.deepEqual(JSON.parse(event.data),{type:'settings',schema:1,config:initialSettings});
   ws.close();

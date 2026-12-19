@@ -448,7 +448,7 @@ function connect(){
   socket.onopen=()=>{
     setConnected('off','Синхронизация');
     settingsTimer=setTimeout(()=>socket.close(),8000);
-    socket.send(JSON.stringify({type:'settings',device,roomsV2:1}));
+    socket.send(JSON.stringify({type:'settings',device,roomsV2:1,mirageV1:1}));
   };
   socket.onmessage=e=>{
     const m=JSON.parse(e.data);
